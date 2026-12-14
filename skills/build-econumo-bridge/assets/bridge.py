@@ -145,6 +145,7 @@ ACCESS_USER = "bridge"
 # that would page through years of the bank's history.
 MAX_RANGE_SECONDS = 500 * 24 * 60 * 60
 DIGITS = re.compile(r"[0-9]{1,18}")
+MAX_TIME = 253402300799  # 9999-12-31 23:59:59 UTC
 
 
 def access_password(token):
@@ -167,7 +168,7 @@ def accounts_document(query):
         if not DIGITS.fullmatch(raw_start) or not DIGITS.fullmatch(raw_end):
             return None
         start, end = int(raw_start), int(raw_end)
-        if end < start or end - start > MAX_RANGE_SECONDS:
+        if end < start or end - start > MAX_RANGE_SECONDS or end > MAX_TIME:
             return None
     accounts = []
     for a in list_accounts():

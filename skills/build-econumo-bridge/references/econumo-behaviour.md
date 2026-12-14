@@ -154,11 +154,13 @@ What the row becomes:
 
 - Type from the sign of `amount`: negative is an expense, positive is income. The stored amount
   is the absolute value.
-- Date: the calendar day of `posted` in the user's timezone. The time of day is not kept.
-- Payee text: `payee`, or `description` when `payee` is empty, cut to 255 characters. The
-  account owner's import rules and, when enabled, AI suggestions classify by this text, so a
-  clean merchant name here is what makes categories and payees work.
-- The original payee, description, amount and posted time are kept with the import details.
+- Date: `posted` as wall-clock time in the user's timezone, so the day is the user's local day.
+- Payee text: `payee`, or `description` when `payee` is empty, cut to 255 characters. A new
+  transaction gets this text as its note. The account owner's import rules match on it (a rule
+  may match on `description` instead, when the row has one), and AI suggestions, when enabled,
+  read it. A clean merchant name here is what makes categories and payees work.
+- The bridge's payee, description, amount and posted time are kept with the import details;
+  `description` itself is not written onto the transaction.
 
 The run counts imported, matched, queued, skipped and failed rows, shown in Import history.
 
