@@ -5,8 +5,24 @@ Derived from the Econumo repository: `docs/apps.md` ("Installing", "Developing l
 `internal/authserver/manifest.go` (registration fetches the manifest), `docs/full.env.example`,
 `.env.example`, `docker-compose.yml`, `internal/config/config.go` (`ECONUMO_APPS`, default off;
 `ECONUMO_APPS_USER_INSTALL`), `locales/en.json` (the approval screen's wording), and the repo
-`CLAUDE.md`. The setup below (sections 2 to 5) was run end to end on 2026-12-14 against an
-Econumo built from source with a throwaway SQLite database. If this disagrees with `docs/apps.md`
+`CLAUDE.md`.
+
+What was run with this setup on 2026-12-14 (an Econumo built from source, a throwaway SQLite
+database, the skill's starter served by `serve.py`, a headless browser; the user was created
+with the CLI and signed in, its account and onboarding set up through the API): registering
+the app, the approval screen and Allow, the handshake, the code exchange, `get-user-data` and
+`get-account-list` from the frame, `init.permissions`, the launcher text in the sidebar, an
+in-app route (`?p=`) and a full reload at that deep path signing in again with no prompt;
+probes with the app's token (`budget/get-budget-list` and the connection list 200 with `read`
+alone, `transaction/create-transaction` 401, `send-app-notification` 400
+`authserver.app_notifications_not_approved`, `ask-ai` and `make-ai-decision` 400
+`authserver.app_ai_not_approved`); and, with `notifications` added to the manifest and
+`app:update --refresh`, the approval screen again with the Optional row, then switching it off
+in the settings popup, the frame held while the popup was open and restarted with the new
+`init.permissions` after it closed. Not run: token refresh and the 401 renewal, theme and
+language switching, Back, opening the page in its own tab, a granted notification send or
+clear, old tokens after a refresh, the console and network leak scan, `write` and `import`
+routes, and any AI call (no provider configured). If this disagrees with `docs/apps.md`
 in the Econumo version you target, the doc wins.
 
 ## Contents

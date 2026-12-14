@@ -24,7 +24,7 @@ you target is the authority and wins over anything here.
 | `references/ai.md` | the app uses AI (official apps only) |
 | `references/local-testing.md` | running the app against a real Econumo |
 | `assets/econumo-app.js`, `assets/econumo-app.d.ts` | Econumo's reference client, copied unchanged from `docs/apps/` in the Econumo repo; use it, do not rewrite the protocol |
-| `assets/app.js`, `assets/index.html`, `assets/econumo.json`, `assets/logo.svg`, `assets/serve.py` | the minimal browser-only starter; its approval, handshake, exchange, API reads, `init.permissions`, in-app routes, reload at a deep path and launcher text were run against a real Econumo, as was (with `notifications` added to its manifest) a frame restart after switching that permission in Econumo's settings popup; its token refresh and 401 renewal were not exercised in that run, and sending notifications and AI calls were not run |
+| `assets/app.js`, `assets/index.html`, `assets/econumo.json`, `assets/logo.svg`, `assets/serve.py` | the minimal browser-only starter; its approval, handshake, exchange, API reads, `init.permissions`, routes, launcher text and a restart after a permission switch were run against a real Econumo (token refresh, 401 renewal, notification sends and AI were not; exact list in `local-testing.md`) |
 
 ## Workflow
 
