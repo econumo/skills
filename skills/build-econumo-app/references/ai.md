@@ -212,7 +212,9 @@ if (aiOffered) {
     const { text } = await frame.askAI(tokens, { prompt: 'Suggest a name for a savings goal.' })
     show(text)
   } catch (err) {
-    if (err.code === 'authserver.app_ai_off' || err.code === 'authserver.app_ai_unavailable') {
+    if (err.code === 'authserver.app_ai_off') {
+      tellUserAIIsOffInSettings()
+    } else if (err.code === 'authserver.app_ai_unavailable') {
       hideAI()
     } else if (err.message === 'http_429') {
       showTryLater(err.retryAfter)
