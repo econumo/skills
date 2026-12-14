@@ -1,0 +1,36 @@
+# Econumo skills
+
+Agent skills for building on [Econumo](https://github.com/econumo/econumo), the self-hosted
+personal finance and budgeting app. The repository is a Claude Code plugin and its own
+marketplace.
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add econumo/skills
+/plugin install econumo@econumo
+```
+
+Any other agent that reads skills can use the folders under `skills/` directly: each one is a
+self-contained `SKILL.md` with its references and assets.
+
+## Skills
+
+| Skill | Use it to |
+| --- | --- |
+| [`build-econumo-app`](skills/build-econumo-app/SKILL.md) | Build an Econumo embedded app (a web app that opens inside Econumo with the access the user allows) to the Econumo app standard, or check an existing app against it: manifest, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, security, local testing. |
+
+## Source of truth
+
+The app standard is defined by Econumo itself: the developer guide
+[`docs/apps.md`](https://github.com/econumo/econumo/blob/main/docs/apps.md) and the reference
+client [`docs/apps/econumo-app.js`](https://github.com/econumo/econumo/tree/main/docs/apps) in the
+Econumo repository. The skills restate it for an agent; where they disagree with the guide of
+the Econumo version you target, the guide wins. Please open an issue here when you find such a
+difference.
+
+## License
+
+MIT

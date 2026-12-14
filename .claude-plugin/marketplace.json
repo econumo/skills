@@ -1,0 +1,16 @@
+{
+  "name": "econumo",
+  "description": "Agent skills for building on Econumo, the self-hosted personal finance app.",
+  "owner": {
+    "name": "Econumo",
+    "url": "https://econumo.com"
+  },
+  "plugins": [
+    {
+      "name": "econumo",
+      "source": "./",
+      "description": "Skills for building on Econumo: embedded apps to the Econumo app standard.",
+      "homepage": "https://github.com/econumo/skills"
+    }
+  ]
+}
