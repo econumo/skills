@@ -1,87 +1,85 @@
 # Routes an app token may call
 
 Derived from the Econumo repository: `internal/web/middleware/appaccess.go` (`AppAccessRoutes`,
-`AppLauncherPath`, `AppNotifySendPath`, `AppNotifyClearPath`), `internal/web/middleware/auth.go`
-(`ReadScopePaths` and the scope gate) and `docs/apps.md` ("What a token reaches"). Generated on
-2026-12-11. If this disagrees with `docs/apps.md` in the Econumo
-version you target, the doc wins; for request and response bodies, read that instance's OpenAPI
-document at `{issuer}/api/doc.json` (public, no token needed).
+the one route table, and `AppLauncherPath`, `AppNotifySendPath`, `AppNotifyClearPath`,
+`AppAskAIPath`, `AppDecideAIPath`) and `docs/apps.md` ("Permissions", "What a token reaches").
+Generated on 2026-12-14. If this disagrees with `docs/apps.md` in the Econumo version you
+target, the doc wins; for request and response bodies, read that instance's OpenAPI document at
+`{issuer}/api/doc.json` (public, no token needed).
 
 ## Contents
 
 - How the gate decides
-- Routes a `read` token may call
-- Routes both `read` and `write` tokens may call
-- Routes a `write` token may call
+- Choosing permissions
+- `read`: 33 routes
+- `write`: 7 routes
+- `import`: 4 routes
+- The five app-only routes
 - Routes no app token may call
 
 ## How the gate decides
 
-An app's access token carries the scope the user approved, `read` or `write` (the manifest's
-`access`). For every `/api/v1` request Econumo admits the token only if one of these holds:
+An app's access token has scope `app`, whatever the manifest asks for. What it may do is the
+user's current grant of the app's permissions (the manifest's `permissions` list, as the user
+approved it), read from Econumo's database on every request, never from the token. For every
+`/api/v1` request Econumo admits an app token only if one of these holds:
 
-1. scope `read`, method `GET`, and the path is one of the nine read routes below;
-2. scope `read` or `write`, method `POST`, and the path is one of the three app routes below;
-3. scope `write`, and `METHOD /path` is marked allowed in `AppAccessRoutes` (the list below).
+1. `AppAccessRoutes` names a permission for `METHOD /path` (`read`, `write` or `import`), and the
+   user granted that permission;
+2. the route is one of the five app-only routes (`set-app-launcher`, `send-app-notification`,
+   `clear-app-notification`, `ask-ai`, `make-ai-decision`), called with `POST`. Any app token
+   is let through; the notification and AI handlers then check `notifications` and `ai`
+   themselves and answer a coded 400 when the user has not granted them.
 
 Anything else answers HTTP 401 with the frozen body
 `{"success": false, "message": "Invalid access token", "code": 0, "errors": {}}`, the same answer
 as a bad token, so a refused route looks exactly like a dead token. Do not treat that 401 as
 "refresh and retry forever": see the 401 rule in `contract.md`.
 
-Two more rules apply to every admitted call:
+More rules apply to every admitted call:
 
 - A token sent with an `Origin` header other than the app's own origin answers the same 401.
   Calls from your server send no `Origin` and pass.
-- If the user's account is read-only (trial over), every `POST` from a `write` token answers
-  HTTP 402. Reads, `set-app-launcher` and the two notification routes still work.
+- The five app-only routes take only an embedded app's own token: a session, a personal API
+  token of any scope and any other OAuth token (an MCP client's, a redirect-flow `read` token,
+  even of the same app) answer the frozen 401 there. No MCP tool wraps them.
+- If the user's account is read-only (trial over), every `POST` from an app token answers
+  HTTP 402, `ask-ai` and `make-ai-decision` included. Reads, `set-app-launcher` and the two
+  notification routes still work.
+- Switching an optional permission (`notifications`, `ai`) in Econumo's settings popup keeps
+  the approval and the tokens: it applies to the tokens' next request.
 
-A `read` token reaches ONLY the nine routes below. Budgets, the plan, reports, recurring
-payments, debts, payees, folders, connections and import data all need `"access": "write"`, even
-when the app only reads them. No app route edits or deletes categories, tags, payees, labels,
-accounts, budgets, currencies, debts, recurring payments or settings, whatever its access; the
-one way an app creates any of them is a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet.
+## Choosing permissions
 
-## Routes a `read` token may call
+`read` is required in every manifest. Add only what the app calls (users see one row per
+permission on the approval screen, and the activity log shows what the app did):
 
-`GET` only:
+| Permission | Add it when the app | Required or optional at approval |
+|---|---|---|
+| `read` | always: every read an app may make | required |
+| `write` | adds, changes, moves or deletes transactions, or adds, changes or deletes budget comments | required (all or nothing) |
+| `import` | imports a CSV, imports or retries a queued bank transaction, or imports a deleted one again | required (all or nothing) |
+| `notifications` | sends notices (`notifications.md`) | optional: off until the user switches it on |
+| `ai` | asks the server's AI model (`ai.md`); official apps only | optional: off until the user switches it on |
 
-- `GET /api/v1/user/get-user-data`
-- `GET /api/v1/account/get-account-list`
-- `GET /api/v1/category/get-category-list`
-- `GET /api/v1/tag/get-tag-list`
-- `GET /api/v1/label/get-label-list`
-- `GET /api/v1/currency/get-currency-list`
-- `GET /api/v1/currency/get-currency-rate-list`
-- `GET /api/v1/transaction/get-account-transaction-list`
-- `GET /api/v1/transaction/get-transaction-list`
+No app route edits or deletes accounts, folders, budgets, envelopes, limits, categories, tags,
+payees, labels, currencies, debts, recurring payments, settings, import rules or suggestions,
+whatever its permissions. The one way an app creates any of them is a CSV import
+(`transaction/import-transaction-list`, `import`), which creates the accounts, categories,
+payees, tags and labels its rows name that do not exist yet. Importing, retrying or
+re-importing a queued bank transaction creates only the transaction and starts no AI step.
 
-A `write` token reaches these nine too (they are all in the `write` list).
+## `read`: 33 routes
 
-## Routes both `read` and `write` tokens may call
-
-`POST` only, with the app's own token (a session or personal token gets 401). These are
-the routes an app calls for itself, and they live in the `/api/v1/apps/` module; every
-other `/api/v1/apps/` route is Econumo's own app management, closed to app tokens:
-
-- `POST /api/v1/apps/set-app-launcher` (listed as denied in `AppAccessRoutes`, admitted by
-  this explicit exception)
-- `POST /api/v1/apps/send-app-notification`
-- `POST /api/v1/apps/clear-app-notification`
-
-### Routes a `write` token may call
-
-46 routes. `GET` routes are reads; every `POST` is a write. A `write` app reads your data, writes transactions and budget comments, and brings data in through the import routes; every route that writes structure (accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels, currencies, debts, recurring payments), settings or import setup (queue skip and discard, rules, suggestions) is closed. Exception: a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet. Importing, retrying or re-importing a queued bank transaction creates only the transaction and starts no AI step.
+`GET` only. Accounts, folders, budgets, the plan, reports, budget comments, categories, tags,
+payees, labels, currencies and rates, debts, recurring payments, transactions and their CSV
+export, import history, rules and suggestions, Econumo's own warnings in the Inbox, settings,
+user data and the connection list.
 
 **account**
 
 - `GET /api/v1/account/get-account-list`
 - `GET /api/v1/account/get-folder-list`
-
-**apps**
-
-- `POST /api/v1/apps/send-app-notification`
-- `POST /api/v1/apps/clear-app-notification`
 
 **budget**
 
@@ -90,9 +88,6 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 - `GET /api/v1/budget/get-budget-plan`
 - `GET /api/v1/budget/get-transaction-list`
 - `GET /api/v1/budget/get-comment-list`
-- `POST /api/v1/budget/create-comment`
-- `POST /api/v1/budget/update-comment`
-- `POST /api/v1/budget/delete-comment`
 
 **report**
 
@@ -105,7 +100,10 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **connection**
 
-- `GET /api/v1/connection/get-connection-list`
+- `GET /api/v1/connection/get-connection-list`: each connected user's id, name and avatar, the
+  accounts shared between you, and that user's access level and date, sign-up date and deletion
+  mark. No emails. It lets an app match users (a family calendar needs to know who the family
+  is).
 
 **currency**
 
@@ -121,9 +119,6 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 **import**
 
 - `GET /api/v1/import/get-queued-event-list`
-- `POST /api/v1/import/import-queued-event`
-- `POST /api/v1/import/retry-event`
-- `POST /api/v1/import/reimport-link`
 - `GET /api/v1/import/get-transaction-import-list`
 - `GET /api/v1/import/get-run-list`
 - `GET /api/v1/import/get-run`
@@ -137,7 +132,8 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **notification**
 
-- `GET /api/v1/notification/get-notification-list`
+- `GET /api/v1/notification/get-notification-list` (Econumo's own warnings in the Inbox; never
+  app notices)
 
 **payee**
 
@@ -153,26 +149,56 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **transaction**
 
-- `POST /api/v1/transaction/create-transaction`
-- `POST /api/v1/transaction/update-transaction`
-- `POST /api/v1/transaction/move-transaction`
-- `POST /api/v1/transaction/delete-transaction`
 - `GET /api/v1/transaction/get-transaction-list`
 - `GET /api/v1/transaction/get-account-transaction-list`
 - `GET /api/v1/transaction/export-transaction-list`
-- `POST /api/v1/transaction/import-transaction-list`
 
 **user**
 
 - `GET /api/v1/user/get-user-data`
 - `GET /api/v1/user/get-option-list`
 
-### Routes no app token may call
+## `write`: 7 routes
 
-212 routes, denied to `read` and `write` tokens alike (the three `POST` exceptions above aside). A call answers the frozen 401.
+`POST` with a JSON body.
+
+- `POST /api/v1/transaction/create-transaction`
+- `POST /api/v1/transaction/update-transaction`
+- `POST /api/v1/transaction/move-transaction`
+- `POST /api/v1/transaction/delete-transaction`
+- `POST /api/v1/budget/create-comment`
+- `POST /api/v1/budget/update-comment`
+- `POST /api/v1/budget/delete-comment`
+
+## `import`: 4 routes
+
+`POST`.
+
+- `POST /api/v1/transaction/import-transaction-list` (a CSV import; creates the accounts,
+  categories, payees, tags and labels its rows name that do not exist yet)
+- `POST /api/v1/import/import-queued-event`
+- `POST /api/v1/import/retry-event`
+- `POST /api/v1/import/reimport-link`
+
+## The five app-only routes
+
+`POST` only, with the app's own token. They live in the `/api/v1/apps/` module; every other
+`/api/v1/apps/` route is Econumo's own app management, closed to app tokens.
+
+| Route | Needs | Without it |
+|---|---|---|
+| `POST /api/v1/apps/set-app-launcher` | no permission | (contract.md section 11) |
+| `POST /api/v1/apps/send-app-notification` | `notifications` granted | 400, `messageCode` `authserver.app_notifications_not_approved` |
+| `POST /api/v1/apps/clear-app-notification` | `notifications` granted | the same |
+| `POST /api/v1/apps/ask-ai` | `ai` granted, the app official | 400, `messageCode` `authserver.app_ai_not_approved` |
+| `POST /api/v1/apps/make-ai-decision` | `ai` granted, the app official | the same |
+
+## Routes no app token may call
+
+215 routes, denied to every app token whatever its permissions. A call answers the frozen 401.
 
 - **account** (`/api/v1/account/...`): `POST create-account`, `POST update-account`, `POST delete-account`, `POST move-account`, `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access`, `POST create-folder`, `POST update-folder`, `POST hide-folder`, `POST show-folder`, `POST replace-folder`, `POST move-folder`
-- **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST issue-app-code`, `GET get-app-notification-list`, `POST set-app-launcher`
+- **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST set-app-permissions`, `POST issue-app-code`, `GET get-app-notification-list`
 - **audit** (`/api/v1/audit/...`): `GET get-audit-event-list`
 - **authserver** (`/api/v1/authserver/...`): `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app`
 - **budget** (`/api/v1/budget/...`): `POST create-budget`, `POST update-budget`, `POST delete-budget`, `POST clone-budget`, `POST archive-budget`, `POST unarchive-budget`, `POST reset-budget`, `POST create-folder`, `POST update-folder`, `POST delete-folder`, `POST move-folder`, `POST create-envelope`, `POST update-envelope`, `POST delete-envelope`, `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access`, `POST add-account`, `POST remove-account`, `POST change-element-currency`, `POST set-limit`, `POST move-element`
@@ -183,9 +209,9 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 - **desktop** (`/api/v1/desktop/...`): `GET get-profile-list`, `POST open-profile`, `POST create-profile`, `POST set-password`, `POST remove-password`
 - **import** (`/api/v1/import/...`): `POST create-source`, `GET get-source-list`, `POST delete-source`, `POST link-account`, `POST ignore-account`, `POST unlink-account`, `GET get-bridge-list`, `POST update-source-pending`, `GET get-pending-transaction-list`, `POST skip-queued-event`, `POST unskip-queued-event`, `POST discard-event`, `POST create-rule`, `POST update-rule`, `POST delete-rule`, `POST preview-rule`, `POST apply-rule`, `POST accept-suggestion`, `POST dismiss-suggestion`, `POST suggest-match-text`, `POST classify-rows`, `POST ingest-apple-wallet-event`, `POST claim-setup-token`, `GET get-credential-key`, `POST set-credential-key`, `POST list-external-accounts`, `POST sync-source`
 - **label** (`/api/v1/label/...`): `POST create-label`, `POST update-label`, `POST archive-label`, `POST unarchive-label`, `POST delete-label`, `POST merge-label`, `POST move-label`, `POST sort-label-list`
-- **notification** (`/api/v1/notification/...`): `GET get-settings`, `POST update-settings`, `POST start-channel-link`, `POST confirm-channel-link`, `POST cancel-channel-link`, `POST disconnect-channel`, `POST add-channel-device`, `POST remove-channel-device`, `POST send-test-notification`, `POST dismiss-notification`
+- **notification** (`/api/v1/notification/...`): `GET get-settings`, `POST update-settings`, `POST update-reminder`, `POST start-channel-link`, `POST confirm-channel-link`, `POST cancel-channel-link`, `POST disconnect-channel`, `POST add-channel-device`, `POST remove-channel-device`, `POST send-test-notification`, `POST dismiss-notification`
 - **oauth** (`/api/v1/oauth/...`): `GET get-provider-list`, `POST start-login`, `GET callback-google`, `GET callback-oidc`, `POST callback-apple`, `POST exchange-handoff`, `POST start-link`, `POST complete-link`, `GET get-identity-list`, `POST unlink-identity`
-- **onboarding** (`/api/v1/onboarding/...`): `POST save-categories`, `POST save-accounts`, `POST save-plan`, `POST finish-import`, `GET get-plan-suggestions`, `GET suggest-icon`, `POST apply-suggested-icon`
+- **onboarding** (`/api/v1/onboarding/...`): `POST save-categories`, `POST save-accounts`, `POST save-plan`, `POST finish-import`, `GET get-plan-suggestions`, `GET suggest-icon`, `POST apply-suggested-icon`, `POST set-notifications-step`, `POST turn-on-reminder`
 - **payee** (`/api/v1/payee/...`): `POST create-payee`, `POST update-payee`, `POST archive-payee`, `POST unarchive-payee`, `POST delete-payee`, `POST merge-payee`, `POST move-payee`, `POST sort-payee-list`
 - **recurring** (`/api/v1/recurring/...`): `POST create-recurring-transaction`, `POST update-recurring-transaction`, `POST delete-recurring-transaction`, `POST post-recurring-transaction`, `POST skip-recurring-transaction`, `POST complete-recurring-transaction`, `POST uncomplete-recurring-transaction`
 - **system** (`/api/v1/system/...`): `GET get-update-info`

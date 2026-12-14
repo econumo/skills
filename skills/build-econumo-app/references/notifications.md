@@ -1,22 +1,29 @@
 # App notifications
 
-Derived from the Econumo repository: `docs/apps.md` ("Notifications"),
+Derived from the Econumo repository: `docs/apps.md` ("Notifications", "Permissions"),
 `internal/notification/api/app.go` and `routes.go` (handlers, rate charging, `messageCode`),
 `internal/model/notification_dto.go` (`SendAppNotificationRequest.Validate`,
 `ClearAppNotificationRequest`), `internal/model/app.go` (`ValidAppPath`),
-`internal/web/middleware/{appaccess.go,auth.go}` (the scope exception), and the spec section
+`internal/web/middleware/appaccess.go` (the app-only routes), and the spec section
 "App notification rules" of `docs/superpowers/specs/2026-11-29-embedded-apps-design.md`.
-Checked on 2026-12-09. If this disagrees with `docs/apps.md` in the Econumo version you target,
+Checked on 2026-12-14. If this disagrees with `docs/apps.md` in the Econumo version you target,
 the doc wins.
 
 ## When an app may notify
 
-- The manifest has `"notifications": true`. The approval screen then adds "It will be able to
-  send you notifications." Turning it on or off in a later manifest asks every user again (it is
-  part of the permission snapshot, like `access`).
-- The user approved the app with that permission. Consent belongs to the user and the app, not
-  to a connection: a token minted before the user approved may send once they have.
-- Either a `read` or a `write` token works. A session or personal token answers 401.
+- The manifest's `permissions` list has `notifications`. The approval screen then shows the
+  row "Send you notifications", marked Optional. Adding it to or removing it from a later
+  manifest is a permission change: every user approves the app again.
+- The user granted it. `notifications` is optional: it is off on the approval screen until
+  the user switches it on, and the user can switch it on or off at any time in the app's
+  settings popup in Econumo, without a new approval. The operator can grant it for every user
+  with `app:preinstall <id> --notifications`.
+- Check `init.permissions` before offering anything that depends on it. Econumo restarts the
+  frame whenever the set of granted permissions changes, so a new `init` carries the new list.
+- The grant is read on every request, not stored in the token: when the user switches
+  `notifications` on, the tokens the app already holds may send at once.
+- Any token of the app works (scope `app`, whatever its other permissions). A session, a
+  personal token or an MCP client's token answers 401.
 
 Notices show in the Inbox's Apps section, as a dot on the app's launcher, and in the user's
 external channels (Telegram, web push), always attributed to the app.
@@ -61,14 +68,16 @@ destination. The user's settings are never disclosed and there is no delivery re
 
 - A refused field: HTTP 400, `"message": "Form validation error"`, the field in `errors`
   (`errors.id`, `errors.text`, `errors.path`, `errors.expiresAt`).
-- A live token of an app whose install is not approved with the notifications permission (the
-  manifest does not ask, or the user has not approved since it does): HTTP 400, `errors` empty,
-  a translated message, and the stable
+- A live token of an app whose user has not granted `notifications` (the manifest does not
+  list it, or the user left it off or switched it off): HTTP 400, `errors` empty, the
+  translated message "This app isn't approved to send notifications.", and the stable
   `"messageCode": "authserver.app_notifications_not_approved"`. Match on `messageCode`, never on
-  the message. Data access keeps working; stop sending until the user approves again (they will
-  be asked when they next open the app after a manifest change).
-- A token that is no longer live (app uninstalled or revoked, changed manifest, password reset,
-  deactivation, apps off on the server): the frozen 401. Sign in again with `authorize()`.
+  the message. Data access keeps working; stop sending, and if the feature matters, tell the
+  user they can switch notifications on in the app's settings in Econumo.
+- A token that is no longer live (app uninstalled or revoked, changed manifest, a new approval,
+  password reset, deactivation, apps off on the server): the frozen 401. Sign in again with
+  `authorize()`.
+- A read-only (trial over) account does not change this: both routes keep working.
 - Over the limit: 429.
 
 ## What a send does
@@ -93,8 +102,9 @@ out the launcher dot.
 
 ## Delivery
 
-- The user has two switches per app in its settings popup in Econumo: **Send notifications** and
-  **Show a dot on the icon**, both on after every approval. With Send off your notices stay out
+- The user has two switches per app in its settings popup in Econumo, shown while
+  `notifications` is granted: **Send notifications** and **Show a dot on the icon**, both on
+  after every approval and every time the user switches `notifications` on. With Send off your notices stay out
   of the Inbox and are not sent externally, but still light the dot. With the dot off there is no
   dot. With both off nothing you send is stored.
 - The dot shows while the user has an active notice from you and a live connection of your app.
@@ -104,8 +114,8 @@ out the launcher dot.
 - The external message starts with Econumo's line "App: <your app's name>", then your text, then
   a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram may make
   a URL in your text clickable.
-- Uninstalling, revoking the app, a change of the notifications permission, a password reset and
-  deactivation remove your notices for that user.
+- Uninstalling, revoking the app, switching `notifications` off, a change of the manifest's
+  `permissions`, a password reset and deactivation remove your notices for that user.
 
 ## Limits
 
