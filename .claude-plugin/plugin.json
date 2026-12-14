@@ -1,7 +1,7 @@
 {
   "name": "econumo",
   "version": "0.2.0",
-  "description": "Skills for building on Econumo, the self-hosted personal finance app: build an embedded app to the Econumo app standard (manifest, silent sign-in, tokens, allowed API routes, launcher text, notifications) and check an existing app against it.",
+  "description": "Skills for building on Econumo, the self-hosted personal finance app: build an embedded app to the Econumo app standard, build an import bridge that connects a bank over the SimpleFIN protocol, and check an existing app or bridge against the standard.",
   "author": {
     "name": "Econumo",
     "url": "https://econumo.com"
@@ -9,5 +9,5 @@
   "homepage": "https://github.com/econumo/skills",
   "repository": "https://github.com/econumo/skills",
   "license": "MIT",
-  "keywords": ["econumo", "personal-finance", "embedded-apps", "oauth"]
+  "keywords": ["econumo", "personal-finance", "embedded-apps", "oauth", "import-bridge", "simplefin"]
 }

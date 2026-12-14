@@ -9,7 +9,7 @@
     {
       "name": "econumo",
       "source": "./",
-      "description": "Skills for building on Econumo: embedded apps to the Econumo app standard.",
+      "description": "Skills for building on Econumo: embedded apps to the Econumo app standard and import bridges for banks.",
       "homepage": "https://github.com/econumo/skills"
     }
   ]

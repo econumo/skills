@@ -25,12 +25,18 @@ self-contained `SKILL.md` with its references and assets.
 
 ## Source of truth
 
-The app standard is defined by Econumo itself: the developer guide
-[`docs/apps.md`](https://github.com/econumo/econumo/blob/main/docs/apps.md) and the reference
-client [`docs/apps/econumo-app.js`](https://github.com/econumo/econumo/tree/main/docs/apps) in the
-Econumo repository. The skills restate it for an agent; where they disagree with the guide of
-the Econumo version you target, the guide wins. Please open an issue here when you find such a
-difference.
+Econumo itself defines what the skills restate for an agent:
+
+- Embedded apps: the developer guide
+  [`docs/apps.md`](https://github.com/econumo/econumo/blob/main/docs/apps.md) and the reference
+  client [`docs/apps/econumo-app.js`](https://github.com/econumo/econumo/tree/main/docs/apps).
+- Import bridges: the operator guide
+  [`docs/import-bridges.md`](https://github.com/econumo/econumo/blob/main/docs/import-bridges.md)
+  and the example bridge with its protocol page and checker,
+  [`econumo/bridge-example`](https://github.com/econumo/bridge-example).
+
+Where a skill disagrees with the guide of the Econumo version you target, the guide wins. Please
+open an issue here when you find such a difference.
 
 ## License
 
