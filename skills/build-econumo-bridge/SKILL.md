@@ -121,8 +121,11 @@ Replace the starter's demo data with the bank calls from step 1.
   Never answer 401 or 403 for a bank failure: Econumo would tell the user to reconnect.
 - Use `errors` only for a problem the user should read while the rest of the answer is good
   (one account or one row that could not be read: leave it out and say so). Any entry marks
-  the sync as partial and stops Econumo from clearing holds. A source that reaches back less
-  far than the requested range answers what it has, with no entry.
+  the sync as partial and stops Econumo from clearing holds. In the starter, raise
+  `Partial("text for the user")` from `list_transactions` or `list_pending`. Holds that could
+  not be read must be reported this way, not answered as an empty list: an empty list with no
+  entry tells Econumo the holds are gone. A source that reaches back less far than the
+  requested range answers what it has, with no entry.
 - A whole request must finish within 60 seconds, for a 30-day range on every sync and for up
   to 400 days after a pause. Page the bank API accordingly.
 - Log statuses and error types, never request paths, headers, bank replies or credentials.
@@ -163,9 +166,12 @@ zero amounts, log contents or the 60 second limit; check those yourself.
 `econumo-behaviour.md` section 2 and `local-testing.md` sections 4 to 8. Short version: the
 operator adds the bridge to Econumo's environment and restarts it:
 
-```sh
+```ini
 ECONUMO_IMPORT_BRIDGES=My Bank=http://bridge:8192
 ```
+
+This is a line of Econumo's `.env` file. In a shell, quote the value and export it
+(`export ECONUMO_IMPORT_BRIDGES="My Bank=http://bridge:8192"`): unquoted, the space splits it.
 
 `Name=URL`, up to 10 entries separated by commas; the URL is an origin with no path and must be
 reachable from the Econumo process (inside a container, `localhost` is the container). The user

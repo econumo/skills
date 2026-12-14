@@ -39,9 +39,12 @@ Bridges are not available in the desktop app.
 
 Comma-separated `Name=URL` entries in Econumo's environment (its `.env`), empty by default:
 
-```sh
+```ini
 ECONUMO_IMPORT_BRIDGES=My Bank=http://bridge:8192,City Bank=https://bridge.example.com
 ```
+
+This is `.env` content. In a shell, quote the whole value and export it: unquoted, the space in
+a name splits the assignment.
 
 - At most 10 entries. Spaces around a name or URL are ignored. An empty entry (a doubled or
   trailing comma) stops the server at boot.

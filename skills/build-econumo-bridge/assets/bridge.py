@@ -38,9 +38,18 @@ UTC = datetime.timezone.utc
 # which Econumo shows as "could not be reached", and logs only the exception's
 # type. Each request must be answered within 60 seconds in total.
 #
+# When only one account's rows or holds cannot be read while the rest is good,
+# raise Partial("a short text for the user") from list_transactions or
+# list_pending instead: the account is answered without that part and the text
+# goes to "errors". The text is shown to the user: no secrets, no bank reply.
+#
 # The demo below is a made-up bank: Checking gets one row a day and Savings
 # one a month, each booked at 12:00 UTC. Before noon, today's row is a hold.
 # ---------------------------------------------------------------------------
+
+class Partial(Exception):
+    """One account's rows or holds are unavailable; the rest of the answer is good."""
+
 
 def check_settings():
     """Called once at start. Exit with a message naming a missing bank setting
@@ -171,32 +180,39 @@ def accounts_document(query):
         if end < start or end - start > MAX_RANGE_SECONDS or end > MAX_TIME:
             return None
     accounts = []
+    errors = []
     for a in list_accounts():
         rows = []
         if not balances_only:
-            for t in list_transactions(a["id"], start, end):
-                rows.append({
-                    "id": t["id"], "posted": int(t["posted"]), "amount": t["amount"],
-                    "description": t.get("description", ""), "payee": t.get("payee", ""), "pending": False,
-                })
+            try:
+                for t in list_transactions(a["id"], start, end):
+                    rows.append({
+                        "id": t["id"], "posted": int(t["posted"]), "amount": t["amount"],
+                        "description": t.get("description", ""), "payee": t.get("payee", ""), "pending": False,
+                    })
+            except Partial as e:
+                errors.append(str(e))
             # Holds go out only when asked for, and are not cut to the range.
             if query.get("pending") == "1":
-                for t in list_pending(a["id"]):
-                    hold = {
-                        "id": t["id"], "posted": 0, "amount": t["amount"],
-                        "description": t.get("description", ""), "payee": t.get("payee", ""), "pending": True,
-                    }
-                    if t.get("transacted_at"):
-                        hold["transacted_at"] = int(t["transacted_at"])
-                    rows.append(hold)
+                try:
+                    for t in list_pending(a["id"]):
+                        hold = {
+                            "id": t["id"], "posted": 0, "amount": t["amount"],
+                            "description": t.get("description", ""), "payee": t.get("payee", ""), "pending": True,
+                        }
+                        if t.get("transacted_at"):
+                            hold["transacted_at"] = int(t["transacted_at"])
+                        rows.append(hold)
+                except Partial as e:
+                    errors.append(str(e))
         accounts.append({
             "org": {"name": a["org"]}, "id": a["id"], "name": a["name"],
             "currency": a["currency"], "balance": a["balance"], "transactions": rows,
         })
-    # "errors" holds warnings for the user, e.g. "Card 1234 is temporarily
-    # unavailable". Keep it empty when all is well: any entry marks the sync
-    # as partial and stops Econumo from removing holds that are gone.
-    return {"errors": [], "accounts": accounts}
+    # "errors" holds warnings for the user (the texts of Partial). It stays
+    # empty when all is well: any entry marks the sync as partial and stops
+    # Econumo from removing holds that are gone.
+    return {"errors": errors, "accounts": accounts}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

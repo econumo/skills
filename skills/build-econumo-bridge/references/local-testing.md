@@ -126,7 +126,7 @@ services:
       ECONUMO_ALLOW_REGISTRATION: "true"
       ECONUMO_IMPORT_BRIDGES: My Bank=http://bridge:8192
     ports:
-      - "8181:80"
+      - "127.0.0.1:8181:80"
     volumes:
       - db:/app/var/db
     depends_on:
@@ -230,7 +230,7 @@ curl -s -X POST $E/import/link-account -H "$A" -H "$J" \
 
 # sync the last 30 days; X-Timezone decides the day boundaries Econumo asks the bridge for
 curl -s -X POST $E/import/sync-source -H "$A" -H "$J" -H 'X-Timezone: America/New_York' \
-  -d "{\"sourceId\":\"$SRC\",\"accessUrl\":\"$ACCESS\",\"startDate\":\"$(date -d '30 days ago' +%F)\"}"
+  -d "{\"sourceId\":\"$SRC\",\"accessUrl\":\"$ACCESS\",\"startDate\":\"$(python3 -c 'import datetime; print(datetime.date.today() - datetime.timedelta(30))')\"}"
 
 # the holds Econumo stored
 curl -s $E/import/get-pending-transaction-list -H "$A"
@@ -265,7 +265,7 @@ account) and 1 pending; the second answered `completed` with 0 imported.
 | Econumo stops at boot with `ECONUMO_IMPORT_BRIDGES: entry N: ...` | the entry breaks a rule: a path in the URL, an underscore in the host, a bad name, a duplicate id or origin, a trailing comma | fix the entry (`econumo-behaviour.md` section 2) |
 | No bridge row in Settings; `get-bridge-list` is empty or 404 | the setting did not reach the process (not restarted, wrong `.env`), or this Econumo has no bridges, or it is the desktop app | restart with the setting; use a version that has it |
 | "did not accept this token" | the bridge answered 403 to the claim: another token than its `BRIDGE_TOKEN`, or pasted with a typo | paste the bridge's current token |
-| "could not be reached" on connect | Econumo cannot reach the address (container `localhost`, bridge on loopback only, wrong port); or the claim answered an access URL on another origin (proxy without `Host` or `X-Forwarded-Proto`, or a hard-coded address); or a redirect | from the Econumo host or container, `curl -X POST <configured URL>/claim/<token>` and compare the answer's origin with the setting |
+| "could not be reached" on connect | Econumo cannot reach the address (container `localhost`, bridge on loopback only, wrong port); or the claim answered an access URL on another origin (proxy without `Host` or `X-Forwarded-Proto`, or a hard-coded address); or a redirect | from the Econumo host or container, `curl -s -X POST <configured URL>/claim/$BRIDGE_TOKEN \| sed 's/:[^:@]*@/:<password>@/'` (token from the environment, password masked) and compare the answer's origin with the setting |
 | "The saved connection is not valid. Reconnect" on sync | the bridge answered 401 or 403 to accounts: `BRIDGE_TOKEN` changed, or the bridge uses these statuses for a bank failure | reconnect; answer bank failures with 502 |
 | "could not be reached" on sync only | the bank call failed, the answer took over 60 seconds, the body is not the JSON shape or is over 16 MiB, or the bridge refused the range (a cap of 400 days or less) | read the bridge's log; test the same range with curl |
 | Run is "partial" with failed rows | booked rows with a zero amount, `posted` 0 or as a string, `amount` as a number, or a blank id | fix the row shape (`protocol.md` section 6) |
