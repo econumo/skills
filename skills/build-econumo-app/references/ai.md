@@ -171,7 +171,7 @@ message text.
 | 401 `"Invalid access token"` | not a live token of this app (a session, a personal or MCP token, another `Origin`, an approval gone or replaced) | the 401 rule: renew once (refresh, else `authorize()`), retry once |
 | 402 | the user's account is read-only | hide AI until the next start |
 | `authserver.app_ai_not_approved` | the user has not granted `ai` (left off or switched off), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
-| 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | wait for `Retry-After` (seconds); never retry in a loop |
+| 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | the 429 carries `Retry-After` (seconds); wait that long (`err.retryAfter`, which may still be `undefined`: then wait a minute) and never retry in a loop |
 | `authserver.app_ai_unavailable` | the server has no model for this kind of call or cannot enforce reply schemas, or the provider refused this request with a schema | hide the feature only when `init.ai` says false or a request without a schema gets it too; a request with a schema may get it for that request alone |
 | validation error | the body breaks a rule above (`errors` names the field) | fix the request |
 | `authserver.app_ai_off` | the user's own AI switch is off (checked right before the provider is called) | tell the user AI is off in their Econumo settings, and stop offering it until the next start |
@@ -197,9 +197,9 @@ wait for `init`, then post with the app's own token to the issuer `tokens` came 
 - A non-2xx answer rejects with an `EconumoCallError`: `message` is `http_<status>`,
   `.description` the envelope's message, `.code` its `messageCode` (empty when there is none),
   `.errors` the field errors (`{}` when there are none), `.retryAfter` the seconds of a 429's
-  `Retry-After` (otherwise `undefined`).
-- `Error('bad_response')` when a 200 does not carry `text` or `answers`; a network failure
-  rejects with `fetch`'s own error.
+  `Retry-After` (otherwise `undefined`; the header is read only on a 429).
+- `Error('bad_response')` when a 200 does not carry `text` or `answers`; a network failure,
+  also one while reading the response body, rejects with that error (never `bad_response`).
 
 The client does not renew tokens: route the call through the app's own 401 handling (for
 example wrap it like any other API call, renewing once on `http_401`).
@@ -217,7 +217,7 @@ if (aiOffered) {
     } else if (err.code === 'authserver.app_ai_unavailable') {
       hideAI()
     } else if (err.message === 'http_429') {
-      showTryLater(err.retryAfter)
+      showTryLater(err.retryAfter ?? 60)
     } else {
       throw err
     }

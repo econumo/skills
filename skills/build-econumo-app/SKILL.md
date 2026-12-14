@@ -37,10 +37,11 @@ Write down, before any code:
   notification switches and Uninstall).
 - **Permissions.** The manifest's `permissions` list. `read` (required) reaches every read an app
   may make: accounts, folders, budgets, the plan, reports, comments, categories, tags, payees,
-  labels, currencies, debts, recurring payments, transactions, import history, settings, user
-  data, connections. `write` adds only transaction writes and budget comments; `import` only a
-  CSV import and importing or retrying queued bank transactions. No app route edits or deletes
-  accounts, categories, tags, payees, labels, budgets, limits, recurring payments, import rules
+  labels, currencies, debts, recurring payments, transactions, import history, import rules and
+  suggestions, Econumo's own warnings in the Inbox, settings, user data, connections. `write`
+  adds only transaction writes and budget comments; `import` only a CSV import, importing or
+  retrying queued bank transactions, and importing a deleted one again. No app route edits or
+  deletes accounts, categories, tags, payees, labels, budgets, limits, recurring payments, import rules
   or settings; the one way an app creates any of them is a CSV import, which creates the
   accounts, categories, payees, tags and labels its rows name that do not exist yet. List the
   fewest that work (users see one row per permission, and adding one later makes everyone
@@ -151,8 +152,8 @@ gets 401); the envelope
 `messageCode`; 402 on every `POST` but the launcher and notification routes for a read-only
 (trial over) account; no idempotency guard for
 apps, so read before repeating a failed write; at most 300 requests per minute per connection
-by default (429 with `Retry-After`); no polling loops (every request is in the user's activity
-log).
+by default (429 with `Retry-After` in seconds, like the other rate limits' 429s); no polling
+loops (every request is in the user's activity log).
 
 ### 6. Launcher text (optional)
 
@@ -181,9 +182,9 @@ operator. Offer AI only when `init.permissions` lists `ai` and `init.ai.ask` (or
 it; the schema must fit the strict structured-output subset); `frame.makeAIDecision(tokens,
 { state?, questions })` returns yes/no and pick-one `answers`, any of which may be
 `{type: "none"}`. Match refusals on `err.code` (`authserver.app_ai_not_approved`, `_unavailable`,
-`_off`, `_failed`), honour `err.retryAfter` on a 429 (20 a minute, 300 a day), never retry in
-a loop. Econumo's AI allowlist does not apply to what the app sends: send only what the
-request needs.
+`_off`, `_failed`), honour `err.retryAfter` on a 429 (20 a minute, 300 a day; the 429 carries
+`Retry-After`, but treat `retryAfter` as possibly `undefined`), never retry in a loop.
+Econumo's AI allowlist does not apply to what the app sends: send only what the request needs.
 
 ### 9. Settings
 
@@ -215,8 +216,9 @@ off by default) and an `ECONUMO_URL` that is an `https://` origin with no path, 
 Official apps are registered by the operator with
 `econumo app:register "<name>" --app-url <app origin>` (the app must already be serving its
 manifest); `ECONUMO_APPS_USER_INSTALL` controls whether users may also install apps by address,
-which needs a public https address. Then open the app from the sidebar's Apps group, click
-Allow, and run the checks in that file.
+which needs a public https address unless the operator also set `ECONUMO_APPS_ALLOW_HTTP=true`
+(then `http://` and private, LAN or loopback addresses work too). Then open the app from the
+sidebar's Apps group, click Allow, and run the checks in that file.
 
 ## Conformance checklist
 
@@ -286,5 +288,5 @@ the app and which only by reading the code.
 | Expecting an `Idempotency-Key` to dedupe writes | duplicate writes on retry | read before repeating a write |
 | Matching translated error text | breaks in other languages | `messageCode`, HTTP status, `errors` keys |
 | `"path": ""` in a notification | 400 on `path` | omit `path` |
-| App on Econumo's own origin, or a user install on a LAN address | refused | its own public https origin; operator registration for private addresses |
+| App on Econumo's own origin, or a user install on a LAN address | refused (the LAN install works only with `ECONUMO_APPS_ALLOW_HTTP=true`) | its own public https origin; operator registration for private addresses |
 | Econumo in a port-mapped container, app on the host's `localhost` | manifest fetch fails | native Econumo or host networking (`local-testing.md`) |

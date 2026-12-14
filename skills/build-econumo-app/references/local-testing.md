@@ -84,7 +84,9 @@ ECONUMO_APPS=true
 - `ECONUMO_APPS_USER_INSTALL` decides whether users may install an app by its address (it
   matters only while `ECONUMO_APPS` is on; check `docs/full.env.example` of your version for its
   default). Not needed for local development (you register the app as the operator), and an
-  address install needs a public https address anyway.
+  address install needs a public https address anyway, unless the operator also set
+  `ECONUMO_APPS_ALLOW_HTTP=true` (then `http://` and private, LAN or loopback addresses work too;
+  only on an instance whose users you trust).
 - Every command (`serve` and the CLI ones) loads `.env` from the working directory; real
   environment variables win over it.
 - Start `./econumo serve` once before any other command: it creates the database (migrations
@@ -95,7 +97,8 @@ ECONUMO_APPS=true
   hides the Apps group is untested). `http://localhost:8181/apps/<id>` opens the app directly.
 - AI (`ai.md`) needs an AI provider configured with `ECONUMO_AI_DSN` (see
   `docs/full.env.example`) and the user's own AI switch on. Without one, an app granted `ai`
-  gets `init.ai` false and `authserver.app_ai_unavailable` from both AI routes. AI calls were
+  gets `init.ai.ask` and `init.ai.decisions` both false (`init.ai` is always an object) and
+  `authserver.app_ai_unavailable` from both AI routes. AI calls were
   not run here.
 
 ## 3. Start the app, then register it
@@ -161,7 +164,8 @@ frame fails with a CORS error right after registering, wait a minute.
   `authserver.app_notifications_not_approved`.
 - AI (if used): with `ai` not granted, both AI routes answer 400 with `messageCode`
   `authserver.app_ai_not_approved`; with no AI provider on the server, an app granted `ai` sees
-  `init.ai` false and gets `authserver.app_ai_unavailable`, and must stay usable.
+  `init.ai.ask` and `init.ai.decisions` both false and gets `authserver.app_ai_unavailable`, and
+  must stay usable.
 - The browser console has no CSP, CORS or `postMessage` errors, and nothing in the console,
   the URL or the network log of your own server contains a token, code or verifier.
 
@@ -176,7 +180,7 @@ frame fails with a CORS error right after registering, wait a minute.
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
 | API call 401 right after exchange | route not reached by a permission the user granted (`allowed-routes.md`), or an `Origin` other than the app's |
-| `app:register` or install refuses the manifest | `permissions` missing or without `read`, an unknown or repeated name, the old `access` field; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
+| `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
 | `init.permissions` lacks an optional permission | it is off until the user switches it on (approval screen or settings popup) |
 | CORS error on `/api/v1/...` | CLI registration not picked up yet (wait a minute), or a custom request header outside the allowed list |
 | Logo missing | wrong `Content-Type`, PNG without its signature, over 64 KB, or not on the app's origin |

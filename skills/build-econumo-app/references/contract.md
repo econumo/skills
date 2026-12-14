@@ -68,7 +68,9 @@ Notifications are in `notifications.md`, AI in `ai.md`; the routes each permissi
 ## 2. Where the app lives
 
 - The app's **origin** is the address the manifest was fetched from. It is not a manifest
-  field. It is https, or http only on a loopback host.
+  field. It is https, or http only on a loopback host, unless the operator set
+  `ECONUMO_APPS_ALLOW_HTTP=true`: then an app a user installs by address may also be on any
+  `http://` origin (an operator-registered app keeps the https-or-loopback rule).
 - An app on Econumo's own origin is refused. A different port is a different origin.
 - Econumo's server fetches the manifest and the logo. For an address a user installs, the fetch
   goes through an SSRF guard: https only, public addresses only, at most 3 redirects and only on
@@ -316,7 +318,9 @@ Reference client API (types in `assets/econumo-app.d.ts`):
   instance framing the app now is not that issuer. A non-2xx answer rejects with an
   `EconumoCallError`: `message` `http_<status>`, `.description` (the envelope's message),
   `.code` (its `messageCode`, `""` when there is none), `.errors` (field errors, `{}` when
-  none) and `.retryAfter` (seconds of a `Retry-After` header, else `undefined`). None of them
+  none) and `.retryAfter` (seconds of a 429's `Retry-After` header, else `undefined`; it is
+  read only on a 429). A body that is not JSON counts as no body; a network error while
+  reading the body rejects with that error, as a failed `fetch` does. None of them
   renews tokens: route them through the app's 401 handling.
 - `frame.on('route' | 'theme' | 'language', fn)`: returns an unsubscribe function.
 - `exchangeCode(auth, { clientSecret?, fetch? })` and `refreshTokens(tokens, { clientId,
@@ -458,8 +462,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   - 401: `{"success": false, "message": "Invalid access token", "code": 0, "errors": {}}`
     (`"Access token not found"` when the header is missing or malformed).
   - 402: the account is read-only. 403: `errors` is an empty array `[]`.
-  - 429: `"Too many attempts. Try again later."`, with `Retry-After` (seconds) on the
-    per-connection limit.
+  - 429: `"Too many attempts. Try again later."`, with `Retry-After` (seconds): the
+    per-connection limit, the launcher, notification and AI limits all send it.
   - 500: `{"success": false, "message", "code": 0, "exceptionType"}`, no `errors`.
 - Wire formats: datetimes `"YYYY-MM-DD HH:MM:SS"` with no zone; money amounts are decimal
   strings (`"2450.1"`); ids are UUID strings; flags such as `isArchived` are `0`/`1`.
@@ -473,8 +477,10 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   and format characters are removed; text over 40 characters is refused with a validation error
   (`errors.text`). Empty text clears it. A token whose approval is gone gets the frozen 401; an
   approval taken away while the request runs can instead answer HTTP 400 "This app needs your
-  approval before it can open." with no `messageCode`. Treat both as "not approved" and call
-  `authorize()`. Rate limited to 120 per user and app per rate-limit window, and counted
+  approval before it can open." with no `messageCode` and an empty `errors`. Handle the 401
+  like any other 401 (an expired token answers 401 too): refresh once, then `authorize()`
+  (section 9's 401 rule). Only the 400 from this route with an empty `errors` goes straight
+  to `authorize()`. Rate limited to 120 per user and app per rate-limit window, and counted
   against the connection's request limit.
 - The `launcher` message: this tab only, gone on reload.
 - Stored text reaches an already open tab on the shell's next list refresh (up to a minute) or
