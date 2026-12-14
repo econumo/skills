@@ -35,8 +35,12 @@ Use a throwaway token for tests and keep it out of the shell history and the tra
 
 ```sh
 export BRIDGE_TOKEN=$(openssl rand -hex 32)
-PORT=8192 python3 bridge.py &        # or however your bridge starts
+PORT=8192 python3 bridge.py 2> bridge.log &        # or however your bridge starts
 ```
+
+A harness that does not keep environment variables between commands can keep the token in a
+file readable only by its owner and read it into the variable in each command. Never type the
+token itself into a command.
 
 ## 2. Level 1: curl
 
@@ -75,7 +79,8 @@ no booked amount is zero.
 Then look at the bridge's own log: it must not contain the token or the access password.
 
 ```sh
-grep -c "$BRIDGE_TOKEN" bridge.log    # expect 0
+grep -c "$BRIDGE_TOKEN" bridge.log                                  # expect 0
+grep -c "$(echo "$ACCESS" | sed 's/.*:\([^:@]*\)@.*/\1/')" bridge.log   # the access password: expect 0
 ```
 
 ## 3. Level 2: the checker

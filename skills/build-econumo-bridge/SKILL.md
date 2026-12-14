@@ -30,7 +30,7 @@ version you target (`docs/import-bridges.md` in https://github.com/econumo/econu
 | `references/protocol.md` | always: claim, access URL, accounts request and answer, booked rows, holds, status codes, limits, rules, proxy, the checker |
 | `references/econumo-behaviour.md` | deciding ids, booked versus pending, currency, `errors`; configuring `ECONUMO_IMPORT_BRIDGES`; explaining what a user will see |
 | `references/local-testing.md` | running the bridge: curl, the checker, a real Econumo (browser or API), troubleshooting |
-| `assets/bridge.py` | the starter: one Python file, standard library only, the whole protocol plus a made-up bank behind three functions. Run on 2026-12-13 against the example repository's checker (all rules pass) and against an Econumo built from `main` through its API (claim, account list, mapping, two syncs, holds); in Compose with the published v1.9.0 image only the bridge list and the claim were run. The browser flow and a real bank were not run |
+| `assets/bridge.py` | the starter: one Python file, standard library only, the whole protocol plus a made-up bank behind four functions. Run on 2026-12-13 against the example repository's checker (all rules pass) and against an Econumo built from `main` through its API (claim, account list, mapping, two syncs, holds); in Compose with the published v1.9.0 image only the bridge list and the claim were run. The browser flow and a real bank were not run |
 
 ## Workflow
 
@@ -47,8 +47,11 @@ Before any code, write down:
   change).
 - Transaction id: whether the bank gives a permanent one. If not, which immutable fields make
   one (booking date, amount, the bank's reference). Never a list position or the fetch time.
-- Booked versus pending: how the bank marks a row as final. Only final rows are transactions;
-  the rest are holds or are left out.
+  One fetch cannot show that an id is permanent: compare the same rows in two fetches taken at
+  different times, and distrust an id that follows the row's age or position.
+- Booked versus pending: how the bank marks a row as final. Only final rows are transactions.
+  A purchase that is authorized but not booked is a hold; declined, reversed and cancelled rows
+  and rows of unknown status are left out.
 - Time: the timestamp of a booked row, in which timezone, and how to turn it into Unix seconds.
 - Sign: which way the bank's amounts point. Econumo wants negative for money out.
 - Limits: the bank API's rate limit and how far back it reaches. Econumo asks for 30 days on a
@@ -62,7 +65,7 @@ guess a bank API.
 The protocol is language-agnostic. Two ready starting points:
 
 - Python, no dependencies: copy `assets/bridge.py`. Its lower half (THE PROTOCOL) is complete;
-  replace the three functions in its upper half (THE BANK): `list_accounts`,
+  replace the functions in its upper half (THE BANK): `check_settings`, `list_accounts`,
   `list_transactions`, `list_pending`.
 - Go: copy https://github.com/econumo/bridge-example, keep `main.go` and replace
   `connector.go` (`ListAccounts`, `ListTransactions`, `ListPending`).
@@ -71,7 +74,7 @@ In any other language, implement `references/protocol.md` and use the starter as
 for the claim, the derived password and the fixed error answers.
 
 Keep it small: one process, no database, no CLI, settings from environment variables only
-(`BRIDGE_TOKEN`, `PORT`, the bank's own).
+(`BRIDGE_TOKEN`, `PORT`, the bank's own; refuse to start when a required one is missing).
 
 ### 3. The claim
 
@@ -107,14 +110,19 @@ Replace the starter's demo data with the bank calls from step 1.
 
 - Map the bank's fields to the row shape. Put the merchant's name in `payee` and the bank's
   free text in `description`: Econumo's rules and suggestions classify by the payee text.
-- Convert amounts to strings without float arithmetic (a bank's `1234` minor units becomes
-  `"12.34"` by string or integer math).
+- Convert amounts and balances to strings without float arithmetic: split the absolute value,
+  then put the sign back (`-99` minor units is `"-0.99"`, `1234` is `"12.34"`), with the
+  currency's own number of decimals.
+- Send ids in one fixed form. If the bank writes the same id in several ways (case, spaces),
+  pick one canonical form once and never change it. Row order in the answer does not matter.
 - Leave out rows with a zero amount (Econumo records them as failed rows) and rows that are not
   final.
 - When the bank fails, raise or return an error so the bridge answers 502 with a fixed text.
   Never answer 401 or 403 for a bank failure: Econumo would tell the user to reconnect.
-- Use `errors` only for a problem the user should read while the rest of the answer is good.
-  Any entry marks the sync as partial and stops Econumo from clearing holds.
+- Use `errors` only for a problem the user should read while the rest of the answer is good
+  (one account or one row that could not be read: leave it out and say so). Any entry marks
+  the sync as partial and stops Econumo from clearing holds. A source that reaches back less
+  far than the requested range answers what it has, with no entry.
 - A whole request must finish within 60 seconds, for a 30-day range on every sync and for up
   to 400 days after a pause. Page the bank API accordingly.
 - Log statuses and error types, never request paths, headers, bank replies or credentials.

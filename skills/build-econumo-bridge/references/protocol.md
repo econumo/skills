@@ -216,7 +216,8 @@ the bank books it.
 - `id`: required string, not blank, at most 255 bytes. It may differ from the id the booked row
   gets, and the amount may change. Econumo does not pair a hold with its booked row.
 - Never return the same id as both pending and booked in one answer.
-- `amount`: signed decimal string, at most 8 digits after the point.
+- `amount`: signed decimal string, at most 8 digits after the point. Zero is accepted for a
+  hold (not for a booked row).
 - Time: `transacted_at` (Unix seconds, when the purchase was made) if it is a JSON number of at
   least 1, otherwise `posted` under the same rule, otherwise the hold has no time. So `posted`
   may be 0 or absent.

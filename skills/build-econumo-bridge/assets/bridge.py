@@ -12,7 +12,7 @@ Settings, all from the environment:
                 runs on another machine (then use https, see the skill).
 
 The file has two parts. THE BANK (below) is the only part that knows about a
-bank: replace its three functions. THE PROTOCOL (further down) is everything
+bank: replace its functions. THE PROTOCOL (further down) is everything
 Econumo sends and expects, and needs no change for a new bank.
 """
 import base64
@@ -31,7 +31,7 @@ UTC = datetime.timezone.utc
 
 
 # ---------------------------------------------------------------------------
-# THE BANK: replace these three functions.
+# THE BANK: replace these functions.
 #
 # Read the bank's own settings (an API key, say) from os.environ. Raise any
 # exception when the bank cannot be reached: the protocol part answers 502,
@@ -42,8 +42,14 @@ UTC = datetime.timezone.utc
 # one a month, each booked at 12:00 UTC. Before noon, today's row is a hold.
 # ---------------------------------------------------------------------------
 
+def check_settings():
+    """Called once at start. Exit with a message naming a missing bank setting
+    (never its value), e.g. sys.exit("BANK_API_KEY is not set")."""
+
+
 def list_accounts():
-    """The accounts the bank shows.
+    """The accounts the bank shows. Called first on every request; then, for a
+    transaction request, list_transactions and list_pending once per account.
 
     id        the bank's stable id. Never changes. No leading, trailing or
               repeated spaces. Unique ignoring case.
@@ -284,6 +290,7 @@ def main():
     if not TOKEN_RULE.fullmatch(token):
         sys.exit("BRIDGE_TOKEN must be at least 32 characters from A-Z a-z 0-9 . _ ~ - (try: openssl rand -hex 32)")
     host, port = os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8192"))
+    check_settings()
     Handler.token, Handler.password = token, access_password(token)
     Handler.timeout = 30
     server = http.server.ThreadingHTTPServer((host, port), Handler)
