@@ -113,6 +113,11 @@ async function main() {
   frame.on('language', (language) => {
     document.documentElement.lang = language
   })
+  // What the user granted, as of when the frame started. Offer a feature that
+  // needs an optional permission (notifications, ai) only when it is listed
+  // here; Econumo restarts the frame when the user changes the set, so a new
+  // init carries the new list.
+  document.querySelector('#permissions').textContent = `Permissions: ${info.permissions.join(', ')}`
   // Back/Forward in Econumo, or a link to another path of the app.
   frame.on('route', (path) => render(path))
   render(info.path)

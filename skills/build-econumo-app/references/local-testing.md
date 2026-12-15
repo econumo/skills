@@ -4,7 +4,25 @@ Derived from the Econumo repository: `docs/apps.md` ("Installing", "Developing l
 "Browser limits"), `internal/cli/app_commands.go` (`app:register` flags and output),
 `internal/authserver/manifest.go` (registration fetches the manifest), `docs/full.env.example`,
 `.env.example`, `docker-compose.yml`, `internal/config/config.go` (`ECONUMO_APPS`, default off;
-`ECONUMO_APPS_USER_INSTALL`), and the repo `CLAUDE.md`. If this disagrees with `docs/apps.md`
+`ECONUMO_APPS_USER_INSTALL`), `locales/en.json` (the approval screen's wording), and the repo
+`CLAUDE.md`.
+
+What was run with this setup on 2026-12-14 (an Econumo built from source, a throwaway SQLite
+database, the skill's starter served by `serve.py`, a headless browser; the user was created
+with the CLI and signed in, its account and onboarding set up through the API): registering
+the app, the approval screen and Allow, the handshake, the code exchange, `get-user-data` and
+`get-account-list` from the frame, `init.permissions`, the launcher text in the sidebar, an
+in-app route (`?p=`) and a full reload at that deep path signing in again with no prompt;
+probes with the app's token (`budget/get-budget-list` and the connection list 200 with `read`
+alone, `transaction/create-transaction` 401, `send-app-notification` 400
+`authserver.app_notifications_not_approved`, `ask-ai` and `make-ai-decision` 400
+`authserver.app_ai_not_approved`); and, with `notifications` added to the manifest and
+`app:update --refresh`, the approval screen again with the Optional row, then switching it off
+in the settings popup, the frame held while the popup was open and restarted with the new
+`init.permissions` after it closed. Not run: token refresh and the 401 renewal, theme and
+language switching, Back, opening the page in its own tab, a granted notification send or
+clear, old tokens after a refresh, the console and network leak scan, an app with `users` alone, `write` and `import`
+routes, and any AI call (no provider configured). If this disagrees with `docs/apps.md`
 in the Econumo version you target, the doc wins.
 
 ## Contents
@@ -40,8 +58,11 @@ source branch that does. Any of these, in order of preference:
 - **Release binary** (linux): download `econumo-linux-amd64` (or `-arm64`) from the release, put
   a `.env` next to where you run it, run `./econumo-linux-amd64 serve`. The server reads `.env`
   from the working directory.
-- **From source** (needs Go and pnpm; untested here as a recipe): in an Econumo checkout,
-  `make web-install && make web-bundle && make go-build`, then `./econumo serve`.
+- **From source** (needs Go and pnpm): in an Econumo checkout,
+  `make web-install && make web-bundle && make go-build`, then `./econumo serve` (the `make`
+  recipe itself is untested here; the equivalent `pnpm install && pnpm build` in `web/` followed
+  by `go build -o econumo ./cmd/econumo` was run). Without the web build the binary serves the
+  API only, with no Econumo pages to open the app in.
 - **Docker with host networking** (linux only; untested here): `docker run --network host
   --env-file .env -v econumo-dev:/app/var/db ghcr.io/econumo/econumo:<tag>`, and run CLI
   commands with `docker exec <container> /app/econumo ...`.
@@ -63,12 +84,22 @@ ECONUMO_APPS=true
 - `ECONUMO_APPS_USER_INSTALL` decides whether users may install an app by its address (it
   matters only while `ECONUMO_APPS` is on; check `docs/full.env.example` of your version for its
   default). Not needed for local development (you register the app as the operator), and an
-  address install needs a public https address anyway.
+  address install needs a public https address anyway, unless the operator also set
+  `ECONUMO_APPS_ALLOW_HTTP=true` (then `http://` and private, LAN or loopback addresses work too;
+  only on an instance whose users you trust).
 - Every command (`serve` and the CLI ones) loads `.env` from the working directory; real
   environment variables win over it.
+- Start `./econumo serve` once before any other command: it creates the database (migrations
+  run on boot); the CLI commands on an empty database fail with "no such table".
 - Create a user: `./econumo user:create "Test User" user@example.test <password>` (CLI users get
   no trial). Sign in at `http://localhost:8181`; if Getting started shows, finish or leave it
-  (untested here whether it hides the Apps group).
+  (in the run above onboarding was completed through the API first, so whether Getting started
+  hides the Apps group is untested). `http://localhost:8181/apps/<id>` opens the app directly.
+- AI (`ai.md`) needs an AI provider configured with `ECONUMO_AI_DSN` (see
+  `docs/full.env.example`) and the user's own AI switch on. Without one, an app granted `ai`
+  gets `init.ai.ask` and `init.ai.decisions` both false (`init.ai` is always an object) and
+  `authserver.app_ai_unavailable` from both AI routes. AI calls were
+  not run here.
 
 ## 3. Start the app, then register it
 
@@ -83,8 +114,10 @@ python3 serve.py <app-dir> 5173 http://localhost:8181    # serve.py from the ski
 It prints `client_id: <uuid>` (the app id, also `init.clientId`) and
 `client_secret: none (public client, PKCE only)`. With `--confidential` it prints a secret once;
 keep it on the app's server only. Other commands: `app:list`, `app:show <id>`,
-`app:update <id> --refresh` (refetch the manifest now, for example after changing `access`),
-`app:update <id> --app-url <origin>` (move), `app:delete <id>`.
+`app:update <id> --refresh` (refetch the manifest now, for example after changing
+`permissions`; it prints that approvals and connections were revoked when the list changed),
+`app:update <id> --app-url <origin>` (move), `app:preinstall <id> [--notifications] [--ai]`
+(approve for every user), `app:delete <id>`.
 
 An app registered or changed with the CLI may take up to a minute before Econumo answers CORS for
 its origin (the server reloads the set at most once a minute). If the first API call from the
@@ -93,13 +126,19 @@ frame fails with a CORS error right after registering, wait a minute.
 ## 4. What to click
 
 1. Reload Econumo. The sidebar has an Apps group with your app (its logo or icon, its name).
-2. Click it. The first time, Econumo shows its approval screen instead of the frame (name,
-   "Official", the description, what the access means, and the notifications line if the
-   manifest asks). Click Allow.
+2. Click it. Until approved it shows "Action required" in the sidebar. The first time, Econumo
+   shows its approval screen ("Open an app in Econumo") instead of the frame: name, "Official",
+   the description, then under "Access" one row per permission the manifest lists ("Read your
+   data" with what it covers, "Add and change transactions", "Import data", and "Send you
+   notifications" / "Use AI with your data" marked Optional, each with a switch that starts
+   off). Switch on the optional ones you want to test and click Allow.
 3. The frame loads your page; it must say `ready` within 10 seconds or Econumo shows an error
    with Try again.
-4. The gear in Econumo's header opens Econumo's settings popup for the app over the frame;
-   closing it (X, Escape or Back) leaves your page exactly as it was, with no new handshake.
+4. The gear in Econumo's header opens Econumo's settings popup for the app over the frame
+   (`?settings=1`): the same permission rows with switches for the optional ones, and the two
+   notification switches while `notifications` is granted. Closing it (X, Escape or Back)
+   leaves your page exactly as it was, with no new handshake, unless the granted set changed:
+   then a new frame loads at the current path and gets a new `init`.
 
 ## 5. What to check
 
@@ -110,13 +149,23 @@ frame fails with a CORS error right after registering, wait a minute.
   opening that URL fresh loads the frame directly at the deep path.
 - Switching Econumo's theme (and language) updates the app without a reload.
 - Launcher text appears under the app's sidebar entry.
+- `init.permissions` lists what you granted. Switch an optional permission in the settings
+  popup and close it: the frame restarts, signs in again with no prompt, and the new
+  `init.permissions` shows the change.
+- A route the granted permissions do not reach answers the frozen 401 (for example
+  `transaction/create-transaction` without `write`), and a read route answers 200 (for example
+  `budget/get-budget-list` with `read` alone).
 - Opening the app's page directly in its own tab shows "Open this app inside Econumo" (no
   crash, no request to Econumo).
-- After `app:update <id> --refresh` with a changed `access`, the next open shows the approval
-  screen again and old tokens answer 401.
+- After `app:update <id> --refresh` with a changed `permissions` list, the next open shows the
+  approval screen again and old tokens answer 401.
 - Notifications (if used): a send appears in the Inbox's Apps section and lights the dot; a
-  clear removes it. With the permission not yet approved, the send answers 400 with
-  `messageCode` `authserver.app_notifications_not_approved`.
+  clear removes it. With `notifications` not granted, the send answers 400 with `messageCode`
+  `authserver.app_notifications_not_approved`.
+- AI (if used): with `ai` not granted, both AI routes answer 400 with `messageCode`
+  `authserver.app_ai_not_approved`; with no AI provider on the server, an app granted `ai` sees
+  `init.ai.ask` and `init.ai.decisions` both false and gets `authserver.app_ai_unavailable`, and
+  must stay usable.
 - The browser console has no CSP, CORS or `postMessage` errors, and nothing in the console,
   the URL or the network log of your own server contains a token, code or verifier.
 
@@ -130,6 +179,8 @@ frame fails with a CORS error right after registering, wait a minute.
 | `init` never resolves | `trustedIssuers` does not equal `ECONUMO_URL` exactly (scheme, host, port) |
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
-| API call 401 right after exchange | route not allowed for the token's scope (`allowed-routes.md`), or an `Origin` other than the app's |
+| API call 401 right after exchange | route not reached by a permission the user granted (`allowed-routes.md`), or an `Origin` other than the app's |
+| `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or with neither `read` nor `users`, `write` or `import` without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
+| `init.permissions` lacks an optional permission | it is off until the user switches it on (approval screen or settings popup) |
 | CORS error on `/api/v1/...` | CLI registration not picked up yet (wait a minute), or a custom request header outside the allowed list |
 | Logo missing | wrong `Content-Type`, PNG without its signature, over 64 KB, or not on the app's origin |

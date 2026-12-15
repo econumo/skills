@@ -2,6 +2,7 @@
 
 Derived from the Econumo repository: `docs/apps.md` (the developer guide), the reference client
 `docs/apps/econumo-app.js` (copied unchanged to this skill's `assets/`),
+`docs/internals/embedded-apps.md` (permissions, app AI),
 `docs/superpowers/specs/2026-11-29-embedded-apps-design.md` (Frontend rules, Hardening rules),
 `internal/model/app.go` (`ParseAppManifest`, `ValidAppPath`, limits),
 `internal/authserver/manifest_fetch.go` (manifest and logo fetch), `internal/authserver/token.go`
@@ -9,10 +10,11 @@ and `usecase.go` (token endpoint, lifetimes), `internal/authserver/oauthhttp/han
 `internal/web/middleware/{auth.go,middleware.go,appaccess.go}` (scope gate, CORS),
 `internal/web/httpx/{envelope.go,errors.go}` (response envelope), and
 `web/src/features/apps/{protocol.ts,frameController.ts,AppFrameHost.tsx}` (the shell's side).
-Checked on 2026-12-09. If this disagrees with `docs/apps.md` in the Econumo version you target,
+Checked on 2026-12-14. If this disagrees with `docs/apps.md` in the Econumo version you target,
 the doc wins.
 
-Notifications are in `notifications.md`; the route list is in `allowed-routes.md`.
+Notifications are in `notifications.md`, AI in `ai.md`; the routes each permission reaches are in
+`allowed-routes.md`.
 
 ## Contents
 
@@ -48,25 +50,34 @@ Notifications are in `notifications.md`; the route list is in `allowed-routes.md
   printed once). Every user sees them and approves before first use. The operator's address is
   trusted, so a private or loopback address works. `econumo app:update <id> --refresh` refetches
   the manifest now; `--app-url <origin>` moves the app; `--no-app-url` makes it a plain OAuth
-  client again. `econumo app:preinstall <id> [--notifications]` approves an official app for
-  every user (no approval screen; notifications only with the flag); the app's first
-  `authorize()` simply succeeds. A change of the manifest's access, origin or notifications
-  ends that until the operator runs the command again, so do not rely on it across such a
-  change.
-- Users install by address (Settings > Apps > Install a custom app) only while `ECONUMO_APPS_USER_INSTALL` is on: the
-  address must be `https://` and resolve to a public address; at most 50 installed apps per user.
-  The user approves while installing.
+  client again. `econumo app:make-global <id>` makes an app installed by address official.
+  `econumo app:preinstall <id> [--notifications] [--ai]` approves an official app for every
+  user (no approval screen): it grants every required permission the manifest lists, and
+  `notifications` and `ai` only with their flags (each refused when the manifest does not list
+  it); the app's first `authorize()` simply succeeds. Each user can still switch
+  `notifications` and `ai` on or off in the app's settings popup. A change of the manifest's
+  `permissions` or of the app's origin ends that until the operator runs the command again, so
+  do not rely on it across such a change.
+- Users install by address (Settings > Apps > Install a custom app) only while
+  `ECONUMO_APPS_USER_INSTALL` is on: the address must be `https://` and resolve to a public
+  address, unless the operator also set `ECONUMO_APPS_ALLOW_HTTP=true` (then `http://` and
+  private, LAN or loopback addresses work too; mixed content still applies in the browser); at
+  most 50 installed apps per user. The user approves while installing. An app installed by
+  address can never use `ai`.
 
 ## 2. Where the app lives
 
 - The app's **origin** is the address the manifest was fetched from. It is not a manifest
-  field. It is https, or http only on a loopback host.
+  field. It is https, or http only on a loopback host, unless the operator set
+  `ECONUMO_APPS_ALLOW_HTTP=true`: then an app a user installs by address may also be on any
+  `http://` origin (an operator-registered app keeps the https-or-loopback rule).
 - An app on Econumo's own origin is refused. A different port is a different origin.
 - Econumo's server fetches the manifest and the logo. For an address a user installs, the fetch
   goes through an SSRF guard: https only, public addresses only, at most 3 redirects and only on
   the same origin, 10-second limit, no proxy. So a user-installed app must be on the public
-  internet with a valid certificate. Only an operator-registered app may live on a private or
-  loopback address.
+  internet with a valid certificate, unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true`
+  (an instance whose users it trusts). An operator-registered app may always live on a private
+  or loopback address.
 - The browser must reach the app at the same origin the server fetched (the frame's `src` is
   `<origin><path>`).
 - Every in-app path the app can report (see `route`) must load the app's page when requested
@@ -87,7 +98,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
   "version": 1,
   "name": "Savings goals",
   "description": "Goals tracked against your accounts.",
-  "access": "read",
+  "permissions": ["read", "notifications"],
   "page": "/",
   "logo": "/logo.svg",
   "icon": "savings",
@@ -102,12 +113,11 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `names` | no | translations of `name`, keyed by language: `de en es fr it nl pl pt ru uk zh`; other keys are dropped; each at most 60 characters |
 | `description` | no | at most 200 characters |
 | `descriptions` | no | translations of `description`, same keys and limit |
-| `access` | yes | `"read"` or `"write"`; anything else is refused (see `allowed-routes.md`) |
+| `permissions` | yes | what the app may do: a list of `read`, `users`, `write`, `import`, `notifications` and `ai`, each at most once, with at least `read` or `users`; see "Permissions" below |
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
-| `notifications` | no | `true` asks for the permission to send notifications; see `notifications.md` |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
 
 - `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
@@ -137,10 +147,43 @@ send `application/json` anyway). The logo, too, must answer `200`.
   The logo is shown in an `<img>`, so an SVG's scripts never run; keep it a plain, square image.
 - **Refresh**: the manifest is refetched about once a day, on "Check for updates" (user apps)
   and on `app:update --refresh`. A failed or invalid fetch keeps the previous copy. A change of
-  name, description, logo, icon, website or `page` applies silently. A change of the
-  **permission snapshot** (origin, `access`, `notifications`) revokes the user's approval, its
-  codes and every token issued under it at once; the user sees the approval screen the next
-  time they open the app.
+  name, description, logo, icon or website applies silently. A change of the origin or of
+  `permissions` (a name added or removed, an optional one included) revokes the user's
+  approval, its codes and every token issued under it at once; the user sees the approval
+  screen the next time they open the app. A change of `page` keeps the approval but restarts
+  an open frame (section 4).
+
+### Permissions
+
+The approval screen shows one row per permission the manifest lists, and the user approves them
+in one step.
+
+| Permission | The app may | Required or optional |
+|---|---|---|
+| `read` | read the user's data: accounts, folders, budgets, the plan, reports, budget comments, categories, tags, payees, labels, currencies and rates, debts, recurring payments, transactions and their CSV export, import history, rules and suggestions, Econumo's own Inbox warnings, settings, user data, the connection list | required when listed |
+| `users` | see only the user's profile (`user/get-user-data`) and the people they are connected with (`connection/get-connection-list`, without the shared accounts) | required when listed |
+| `write` | add, change, move and delete transactions; add, change and delete budget comments | required when listed |
+| `import` | a CSV import, importing or retrying a queued bank transaction, importing a deleted one again | required when listed |
+| `notifications` | send the user notifications (`notifications.md`) | optional |
+| `ai` | ask the server's AI model with whatever the app sends it (`ai.md`) | optional; official apps only |
+
+- A manifest with an unknown name (`admin`, a typo), a repeated name, neither `read` nor
+  `users`, or `write` or `import` without `read` is invalid: Econumo refuses to install it, and a refresh to such a manifest keeps the previous copy. The
+  earlier `"access"` and `"notifications": true` fields are gone: they are ignored like any
+  unknown field, so a manifest with them and no `permissions` list is invalid.
+- Only an official app (one the operator registered or made global) may list `ai`. Preview and
+  install by address of a manifest listing it answer "Only official apps can use AI."
+  (`authserver.app_ai_not_allowed`), and a refresh of an app installed by address to such a
+  manifest is refused the same way.
+- A required permission is all or nothing: the user approves every required one the manifest
+  lists, or the app does not open.
+- An optional permission is off on the approval screen until the user switches it on. The
+  user can switch it on or off later in the app's settings popup without a new approval: the
+  app's tokens keep working and the change applies to their next request. The shell restarts
+  the frame whenever the set of granted permissions changes, so a new `init` carries the new
+  list (section 4).
+- Ask for the fewest permissions that cover the routes the app calls (`allowed-routes.md`):
+  the user sees every row, and a later addition makes every user approve again.
 
 ## 4. The frame
 
@@ -166,9 +209,17 @@ send `application/json` anyway). The logo, too, must answer `200`.
   it with an error and a Try again button. The same 10 seconds start again on every later
   `load` of the frame (your document navigated or reloaded).
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in another
-  tab, the app lock, navigating away from the app, a change of the approval, or a change of the
-  app's origin or `page` path. It survives changes of `?p=` and Econumo's settings popup
-  opening and closing over it.
+  tab, the app lock, navigating away from the app, a change of the approval, a change of the
+  app's origin or `page` path, or a change of the set of granted permissions.
+- Permission changes and the settings popup: while the app's settings popup is open the
+  granted set is held as it was when the popup opened, whoever changes it; a change counts
+  when the popup closes, and only if the set then differs (switched on and back off restarts
+  nothing). With the popup closed, a change made in Settings > Apps or on another device or
+  tab counts as soon as Econumo sees it. After a permission change a new frame loads at the
+  current `?p=` path: what the page held in memory is gone, it gets a new `init` with the new
+  `permissions`, and it calls `authorize()` again (its old tokens still work, but the new
+  document no longer has them). Otherwise the frame survives changes of `?p=` and the
+  settings popup opening and closing over it.
 - Econumo draws its own header above the frame (logo, name, a gear that opens Econumo's
   settings popup for the app, see section 12). The
   app sets no title, size or focus; those messages do not exist.
@@ -184,7 +235,7 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans; see `ai.md`) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
 | `route` | `path` | the user moved through Econumo's history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
@@ -247,7 +298,8 @@ within 10 seconds after the `load`.
 Reference client API (types in `assets/econumo-app.d.ts`):
 
 - `connectEconumoFrame({ trustedIssuers, shellOrigin?, fetch? })` returns `frame`.
-- `frame.init`: resolves with the `init` fields. Rejects with `not_in_econumo` at once when the
+- `frame.init`: resolves with the `init` fields (`permissions` is `[]` and `ai` is
+  `{ask: false, decisions: false}` when the shell sent none). Rejects with `not_in_econumo` at once when the
   page is not in a frame, and after 10 seconds without an acceptable `init`; show "Open this app
   inside Econumo" then.
 - `frame.authorize({ timeoutMs? })`: resolves with `{issuer, clientId, code, verifier,
@@ -259,6 +311,17 @@ Reference client API (types in `assets/econumo-app.d.ts`):
 - `frame.route(path, { replace })`, `frame.navigate(to)`, `frame.launcher(text)`: post the
   messages above.
 - `frame.setLauncherText(tokens, text)`: see section 11.
+- `frame.askAI(tokens, { system?, prompt, schema? })` and
+  `frame.makeAIDecision(tokens, { state?, questions })`: see `ai.md`.
+- `setLauncherText`, `askAI` and `makeAIDecision` post with the app's own token to the issuer
+  the tokens came from, and reject with `Error('issuer_mismatch')` (nothing sent) when the
+  instance framing the app now is not that issuer. A non-2xx answer rejects with an
+  `EconumoCallError`: `message` `http_<status>`, `.description` (the envelope's message),
+  `.code` (its `messageCode`, `""` when there is none), `.errors` (field errors, `{}` when
+  none) and `.retryAfter` (seconds of a 429's `Retry-After` header, else `undefined`; it is
+  read only on a 429). A body that is not JSON counts as no body; a network error while
+  reading the body rejects with that error, as a failed `fetch` does. None of them
+  renews tokens: route them through the app's 401 handling.
 - `frame.on('route' | 'theme' | 'language', fn)`: returns an unsubscribe function.
 - `exchangeCode(auth, { clientSecret?, fetch? })` and `refreshTokens(tokens, { clientId,
   clientSecret?, fetch? })`: section 9. Both return the token answer plus `issuer`, and reject
@@ -321,7 +384,9 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   `Access-Control-Allow-Origin: *`, so a browser page can call it directly.
 - Success (200, `Cache-Control: no-store`):
   `{"access_token", "token_type": "Bearer", "expires_in": 3600, "refresh_token", "scope"}`,
-  where `scope` is the approved access, `read` or `write`.
+  where `scope` is always `app`. What the token may do is the user's current grant of the
+  app's permissions, read on every request, not the scope: switching an optional permission
+  applies to the tokens the app already holds.
 - Errors are RFC 6749 JSON `{"error": "...", "error_description": "..."}`, not Econumo's
   envelope: `invalid_grant` (400: code unknown, used, expired, for another client, wrong
   `redirect_uri` or verifier, approval no longer current, refresh token dead, apps turned off
@@ -351,10 +416,14 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   instance may frame the app later, and the issuer in its `init` is not the one your stored
   tokens belong to. `exchangeCode` and `refreshTokens` return `issuer` with the tokens, and
   `refreshTokens` refreshes at the issuer the tokens carry.
+- A token belongs to the approval it was issued under. Approving the app again (after a
+  manifest change, or a reinstall) revokes the earlier tokens; switching an optional
+  permission keeps the approval and the tokens.
 - **The 401 rule.** An API call answers 401 when the access token expired, when the route is
-  not allowed for this token (`allowed-routes.md`), when the `Origin` is wrong, or when the user
-  uninstalled the app, revoked it under Connected apps, reset their password, was deactivated,
-  must approve a changed manifest, or the operator turned apps off. Handle it once: refresh (or,
+  not reached by any permission the user granted (`allowed-routes.md`), when the `Origin` is
+  wrong, or when the user uninstalled the app, revoked it under Connected apps, reset their
+  password, was deactivated, must approve a changed manifest, approved the app again, or the
+  operator turned apps off. Handle it once: refresh (or,
   if that fails, `authorize()` again) and retry the call one time. A second 401 is final for
   that call: report it, do not loop. `authorize()` gets a code only while the app is approved;
   otherwise it rejects with `not_approved` and the shell shows the approval screen.
@@ -378,20 +447,23 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 - An app token's `Idempotency-Key` is ignored: Econumo's replay guard covers only its own
   sessions and full personal tokens. A write retried after a network error may be applied
   twice, so the app must dedupe its own retries: read before you repeat one.
-- Writes from an app are ordinary writes: they show on the user's other devices and are refused
-  with 402 for a read-only (trial over) account.
+- Writes from an app are ordinary writes: they show on the user's other devices. For a
+  read-only (trial over) account every `POST` from an app token answers 402, `ask-ai` and
+  `make-ai-decision` included; reads, `set-app-launcher` and the two notification routes still
+  work.
 - Envelope (frozen):
   - 200: `{"success": true, "message": "", "data": <payload>}`. Lists are usually
     `data.items`.
   - 400 validation: `{"success": false, "message": "Form validation error", "code": 400,
     "errors": {"<field>": ["<message>"]}}`; a refusal with no field has its own `message` and
     `"errors": {}`. Only the routes that add it carry a stable `messageCode` (the two
-    notification routes do; `set-app-launcher` does not). Never match translated messages.
+    notification routes and the two AI routes do; `set-app-launcher` does not). Never match
+    translated messages; match a validation error on the `errors` keys.
   - 401: `{"success": false, "message": "Invalid access token", "code": 0, "errors": {}}`
     (`"Access token not found"` when the header is missing or malformed).
   - 402: the account is read-only. 403: `errors` is an empty array `[]`.
-  - 429: `"Too many attempts. Try again later."`, with `Retry-After` (seconds) on the
-    per-connection limit.
+  - 429: `"Too many attempts. Try again later."`, with `Retry-After` (seconds): the
+    per-connection limit, the launcher, notification and AI limits all send it.
   - 500: `{"success": false, "message", "code": 0, "exceptionType"}`, no `errors`.
 - Wire formats: datetimes `"YYYY-MM-DD HH:MM:SS"` with no zone; money amounts are decimal
   strings (`"2450.1"`); ids are UUID strings; flags such as `isArchived` are `0`/`1`.
@@ -401,16 +473,21 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 Text under the app's sidebar entry, at most 40 characters of plain text:
 
 - `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's own
-  token (read or write): stored for this user and app and shown on every device. Control and
-  format characters are removed; text over 40 characters is refused with a validation error
-  (`errors.text`). Empty text clears it. Refused (400, no `messageCode`) when the app's install
-  is not approved. Rate limited to 120 per user and app per rate-limit window, and counted
+  token (no permission needed): stored for this user and app and shown on every device. Control
+  and format characters are removed; text over 40 characters is refused with a validation error
+  (`errors.text`). Empty text clears it. A token whose approval is gone gets the frozen 401; an
+  approval taken away while the request runs can instead answer HTTP 400 "This app needs your
+  approval before it can open." with no `messageCode` and an empty `errors`. Handle the 401
+  like any other 401 (an expired token answers 401 too): refresh once, then `authorize()`
+  (section 9's 401 rule). Only the 400 from this route with an empty `errors` goes straight
+  to `authorize()`. Rate limited to 120 per user and app per rate-limit window, and counted
   against the connection's request limit.
 - The `launcher` message: this tab only, gone on reload.
 - Stored text reaches an already open tab on the shell's next list refresh (up to a minute) or
   on reload; send the `launcher` message as well to change the current tab at once.
-  `frame.setLauncherText(tokens, text)` does both, and sends nothing (rejecting with
-  `issuer_mismatch`) when the instance framing the app now is not the tokens' issuer.
+  `frame.setLauncherText(tokens, text)` does both (the message only once the server stored the
+  text), and sends nothing (rejecting with `issuer_mismatch`) when the instance framing the app
+  now is not the tokens' issuer.
 - Time-based text ("Dinner tonight") is the app's job to refresh; a server-backed app can push
   it from its server with its stored token.
 
@@ -419,8 +496,10 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Apps have no settings surface; a manifest's `settings` key is ignored like any unknown field.
 - Econumo's own settings for an app are a popup, opened from the gear in its header above the
   frame (`?settings=1`, the frame stays as it is underneath) and from Settings > Apps: the
-  app's name, "Official" or its address, description, access in words, and for an app with the
-  notifications permission the user's two notification switches (saved with Save).
+  app's name, "Official" or its address, description, one row per permission the manifest
+  lists with a switch for each optional one (`notifications`, `ai`), and while
+  `notifications` is granted the user's two notification switches (saved with Save).
+  Switching a permission there restarts the frame when the popup closes (section 4).
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
   Settings > Apps. The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
@@ -431,7 +510,8 @@ Every request made with the app's token is logged for the user (Settings > Profi
 time, app name, action ("Transaction: added"), outcome (done, refused
 or failed) and the id of the thing changed where known. Refused requests are recorded too; reads
 are summarized per kind and day. No bodies, amounts or names. `set-app-launcher` and the token
-exchange are not recorded. Entries are kept 90 days. Design consequence: do not poll, and do not
+exchange are not recorded. Notification sends and clears appear as "Notification: sent" and
+"Notification: removed", AI calls as "AI: asked" and "AI: decided", never with their content. Entries are kept 90 days. Design consequence: do not poll, and do not
 probe routes you are not allowed; users see it.
 
 ## 14. Limits
@@ -447,7 +527,11 @@ probe routes you are not allowed; users see it.
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute |
+| `ask-ai` and `make-ai-decision` together | 20 per minute and 300 per day per user and app |
+| `ask-ai` | body 128 KB; `system` 8 KB; `prompt` 64 KB; `schema` 16 KB; reply 4096 tokens; 60 s |
+| `make-ai-decision` | body 256 KB; 25 questions; 2 to 50 options; `state` 16 KB; texts 2 KB; 30 s |
 | Active notifications | 20 per user and app; the oldest is dropped |
+| Notification expiry | 7 days by default, at most 30 |
 | Preview, install, update by address | 20 per user per window |
 | Installed apps | 50 per user |
 | Connections (sign-ins) per user and app | 10; the least recently used is revoked |
