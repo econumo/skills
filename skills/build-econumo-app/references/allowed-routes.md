@@ -12,6 +12,7 @@ target, the doc wins; for request and response bodies, read that instance's Open
 - How the gate decides
 - Choosing permissions
 - `read`: 33 routes
+- `users`: 2 of them
 - `write`: 7 routes
 - `import`: 4 routes
 - The five app-only routes
@@ -25,7 +26,8 @@ approved it), read from Econumo's database on every request, never from the toke
 `/api/v1` request Econumo admits an app token only if one of these holds:
 
 1. `AppAccessRoutes` names a permission for `METHOD /path` (`read`, `write` or `import`), and the
-   user granted that permission;
+   user granted that permission, or the route is one of the two `users` routes (`UsersOK`) and
+   the user granted `users`;
 2. the route is one of the five app-only routes (`set-app-launcher`, `send-app-notification`,
    `clear-app-notification`, `ask-ai`, `make-ai-decision`), called with `POST`. Any app token
    is let through; the notification and AI handlers then check `notifications` and `ai`
@@ -51,12 +53,14 @@ More rules apply to every admitted call:
 
 ## Choosing permissions
 
-`read` is required in every manifest. Add only what the app calls (users see one row per
+Every manifest lists `read` or `users`; `write` and `import` need `read`. List only what the app
+calls (users see one row per
 permission on the approval screen, and the activity log shows what the app did):
 
 | Permission | Add it when the app | Required or optional at approval |
 |---|---|---|
-| `read` | always: every read an app may make | required |
+| `read` | reads anything about the user's money: every read an app may make | required (all or nothing) |
+| `users` | needs only the user's profile and the people they are connected with; pointless next to `read`, which covers both | required (all or nothing) |
 | `write` | adds, changes, moves or deletes transactions, or adds, changes or deletes budget comments | required (all or nothing) |
 | `import` | imports a CSV, imports or retries a queued bank transaction, or imports a deleted one again | required (all or nothing) |
 | `notifications` | sends notices (`notifications.md`) | optional: off until the user switches it on |
@@ -157,6 +161,12 @@ user data and the connection list.
 
 - `GET /api/v1/user/get-user-data`
 - `GET /api/v1/user/get-option-list`
+
+## `users`: 2 routes
+
+- `GET /api/v1/user/get-user-data`: the user's id, name, email, avatar and settings.
+- `GET /api/v1/connection/get-connection-list`: as under `read`, but `sharedAccounts` is always
+  empty for an app without `read`.
 
 ## `write`: 7 routes
 

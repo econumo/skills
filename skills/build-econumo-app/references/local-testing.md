@@ -21,7 +21,7 @@ alone, `transaction/create-transaction` 401, `send-app-notification` 400
 in the settings popup, the frame held while the popup was open and restarted with the new
 `init.permissions` after it closed. Not run: token refresh and the 401 renewal, theme and
 language switching, Back, opening the page in its own tab, a granted notification send or
-clear, old tokens after a refresh, the console and network leak scan, `write` and `import`
+clear, old tokens after a refresh, the console and network leak scan, an app with `users` alone, `write` and `import`
 routes, and any AI call (no provider configured). If this disagrees with `docs/apps.md`
 in the Econumo version you target, the doc wins.
 
@@ -180,7 +180,7 @@ frame fails with a CORS error right after registering, wait a minute.
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
 | API call 401 right after exchange | route not reached by a permission the user granted (`allowed-routes.md`), or an `Origin` other than the app's |
-| `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
+| `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or with neither `read` nor `users`, `write` or `import` without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
 | `init.permissions` lacks an optional permission | it is off until the user switches it on (approval screen or settings popup) |
 | CORS error on `/api/v1/...` | CLI registration not picked up yet (wait a minute), or a custom request header outside the allowed list |
 | Logo missing | wrong `Content-Type`, PNG without its signature, over 64 KB, or not on the app's origin |

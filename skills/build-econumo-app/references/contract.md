@@ -113,7 +113,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `names` | no | translations of `name`, keyed by language: `de en es fr it nl pl pt ru uk zh`; other keys are dropped; each at most 60 characters |
 | `description` | no | at most 200 characters |
 | `descriptions` | no | translations of `description`, same keys and limit |
-| `permissions` | yes | what the app may do: a list of `read`, `write`, `import`, `notifications` and `ai`, each at most once, `read` always included; see "Permissions" below |
+| `permissions` | yes | what the app may do: a list of `read`, `users`, `write`, `import`, `notifications` and `ai`, each at most once, with at least `read` or `users`; see "Permissions" below |
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
@@ -160,17 +160,17 @@ in one step.
 
 | Permission | The app may | Required or optional |
 |---|---|---|
-| `read` | read the user's data: accounts, folders, budgets, the plan, reports, budget comments, categories, tags, payees, labels, currencies and rates, debts, recurring payments, transactions and their CSV export, import history, rules and suggestions, Econumo's own Inbox warnings, settings, user data, the connection list | required, in every manifest |
+| `read` | read the user's data: accounts, folders, budgets, the plan, reports, budget comments, categories, tags, payees, labels, currencies and rates, debts, recurring payments, transactions and their CSV export, import history, rules and suggestions, Econumo's own Inbox warnings, settings, user data, the connection list | required when listed |
+| `users` | see only the user's profile (`user/get-user-data`) and the people they are connected with (`connection/get-connection-list`, without the shared accounts) | required when listed |
 | `write` | add, change, move and delete transactions; add, change and delete budget comments | required when listed |
 | `import` | a CSV import, importing or retrying a queued bank transaction, importing a deleted one again | required when listed |
 | `notifications` | send the user notifications (`notifications.md`) | optional |
 | `ai` | ask the server's AI model with whatever the app sends it (`ai.md`) | optional; official apps only |
 
-- A manifest with an unknown name (`admin`, a typo), a repeated name or no `read` is invalid:
-  Econumo refuses to install it, and a refresh to such a manifest keeps the previous copy. The
+- A manifest with an unknown name (`admin`, a typo), a repeated name, neither `read` nor
+  `users`, or `write` or `import` without `read` is invalid: Econumo refuses to install it, and a refresh to such a manifest keeps the previous copy. The
   earlier `"access"` and `"notifications": true` fields are gone: they are ignored like any
-  unknown field, so a manifest with them and no `permissions` list has no `read` and is
-  invalid.
+  unknown field, so a manifest with them and no `permissions` list is invalid.
 - Only an official app (one the operator registered or made global) may list `ai`. Preview and
   install by address of a manifest listing it answer "Only official apps can use AI."
   (`authserver.app_ai_not_allowed`), and a refresh of an app installed by address to such a

@@ -35,11 +35,13 @@ Write down, before any code:
 - **What it shows and does.** One page. Anything the user can set in the app lives in that
   page: Econumo has no settings surface for apps (its own settings popup covers permissions,
   notification switches and Uninstall).
-- **Permissions.** The manifest's `permissions` list. `read` (required) reaches every read an app
-  may make: accounts, folders, budgets, the plan, reports, comments, categories, tags, payees,
+- **Permissions.** The manifest's `permissions` list, with at least `read` or
+  `users`. `users` reaches only the user's profile and the people they are connected with:
+  choose it alone when the app keeps its own data and only needs to know who is who (a shared
+  checklist). `read` reaches every read an app may make, those two included: accounts, folders, budgets, the plan, reports, comments, categories, tags, payees,
   labels, currencies, debts, recurring payments, transactions, import history, import rules and
   suggestions, Econumo's own warnings in the Inbox, settings, user data, connections. `write`
-  adds only transaction writes and budget comments; `import` only a CSV import, importing or
+  (needs `read`) adds only transaction writes and budget comments; `import` (needs `read`) only a CSV import, importing or
   retrying queued bank transactions, and importing a deleted one again. No app route edits or
   deletes accounts, categories, tags, payees, labels, budgets, limits, recurring payments, import rules
   or settings; the one way an app creates any of them is a CSV import, which creates the
@@ -90,8 +92,8 @@ Required: `version` (`1`), `name` (at most 60 characters), `permissions`, `page`
 `description` (200), `names`/`descriptions` (keys `de en es fr it nl pl pt ru uk zh`),
 `logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
 `issuers` (the Econumo origins a single-instance app works with, so other servers refuse it
-cleanly; a courtesy, not a defence). `permissions` is a list of `read` (always), `write`,
-`import`, `notifications`, `ai`, each at most once; the old `access` and
+cleanly; a courtesy, not a defence). `permissions` is a list of `read`, `users`, `write`,
+`import`, `notifications`, `ai`, each at most once, with at least `read` or `users`; the old `access` and
 `"notifications": true` fields no longer exist. All paths: start with one `/`, at most 200
 bytes, no `..`, no backslash, no control characters. Field rules and refresh behavior:
 `contract.md` section 3. Changing `permissions` or the origin later makes every user approve
@@ -268,7 +270,8 @@ the app and which only by reading the code.
 | Mistake | What happens | Do instead |
 |---|---|---|
 | `ready` and `authorize` sent at script start | first answer lost on the frame's `load` | use the reference client (waits for `load` and `init`) |
-| The old `"access": "read"` / `"notifications": true` manifest | no `permissions`, so no `read`: the manifest is invalid and refused | `"permissions": ["read", ...]` |
+| The old `"access": "read"` / `"notifications": true` manifest | no `permissions`: the manifest is invalid and refused | `"permissions": ["read", ...]` |
+| `read` listed just for the user's name or the connection list | the approval screen asks for all the user's accounts and transactions | `users` alone |
 | `write` listed just to read budgets, the plan or reports | an extra required row the user must accept; nothing gained | `read` reaches every app-allowed read |
 | Assuming an optional permission is granted because the manifest lists it | coded 400 (`..._not_approved`) on every call | check `init.permissions`; it starts off |
 | `ai` in an app installed by address | install refused (`authserver.app_ai_not_allowed`) | register it as an official app |
