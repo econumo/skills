@@ -33,8 +33,9 @@ small static page the app serves.
 - An app without a service worker leaves `offline` out and needs none of it. It may still post
   `failed` (section 6); Econumo then shows its error notice with Try again.
 - `offline` is not a permission: adding or removing it needs no new approval.
-- Econumo checks the reset page whenever it fetches a manifest with `offline: true` (install,
-  the daily refresh, `app:update --refresh`). If the page is definitely
+- Econumo checks the reset page whenever it fetches a manifest with `offline: true` (the install
+  dialog's preview, install, Check for updates, the daily refresh, `app:register --app-url`,
+  `app:update --app-url`, `app:update --refresh`). If the page is definitely
   missing or wrong, Econumo stores the app as if `offline` were `false`: no Reset app, no
   automatic repair (`contract.md` section 3, "Reset page check").
 
@@ -227,6 +228,10 @@ knowing; `failed` is how it tells.
   app with whatever code the browser holds (after a second failure, at the manifest's `page`);
   the reset is still done before the next open. In the settings popup a failure shows the text
   alone.
+- After three failed resets of the same request Econumo stops waiting for the reset page before
+  it opens the app. Econumo's server check cannot see a page that fails only in the browser (a
+  `Content-Security-Policy` that blocks its inline script, `frame-ancestors` without Econumo), so
+  test a reset in the browser and fix such a page (`local-testing.md`).
 - A frame already running is left alone, in other tabs too; only Reset app replaces the frame
   in its own tab.
 - Uninstalling an app with `offline: true` also resets it, best effort.
