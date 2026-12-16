@@ -150,7 +150,8 @@ frame fails with a CORS error right after registering, wait a minute.
 - An in-app link updates Econumo's URL (`?p=`), Back returns to the previous in-app page, and
   opening that URL fresh loads the frame directly at the deep path.
 - Switching Econumo's theme (and language) updates the app without a reload.
-- Launcher text appears under the app's sidebar entry.
+- Launcher text appears under the app's sidebar entry (with notifications allowed and Status
+  text on in the app's settings popup).
 - `init.permissions` lists what you granted. Switch an optional permission in the settings
   popup and close it: the frame restarts, signs in again with no prompt, and the new
   `init.permissions` shows the change.

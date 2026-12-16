@@ -197,7 +197,7 @@ user data and the connection list.
 
 | Route | Needs | Without it |
 |---|---|---|
-| `POST /api/v1/apps/set-app-launcher` | no permission | (contract.md section 11) |
+| `POST /api/v1/apps/set-app-launcher` | no permission (shown only with `notifications` granted) | (contract.md section 11) |
 | `POST /api/v1/apps/send-app-notification` | `notifications` granted | 400, `messageCode` `authserver.app_notifications_not_approved` |
 | `POST /api/v1/apps/clear-app-notification` | `notifications` granted | the same |
 | `POST /api/v1/apps/ask-ai` | `ai` granted, the app official | 400, `messageCode` `authserver.app_ai_not_approved` |

@@ -146,6 +146,8 @@ async function main() {
       li.textContent = `${a.name}: ${a.balance} ${a.currency.code}`
       return li
     }))
+    // Shown only while the user allows notifications with Status text on: the
+    // manifest lists notifications for this line, though the starter sends none.
     await frame.setLauncherText(tokens, `${accounts.items.length} accounts`)
   } catch (err) {
     // not_approved: the shell is showing its approval screen; nothing to do.

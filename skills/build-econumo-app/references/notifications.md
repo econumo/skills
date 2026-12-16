@@ -88,7 +88,7 @@ destination. The user's settings are never disclosed and there is no delivery re
   stored one, a missing `expiresAt` resets it to 7 days). Nothing is delivered again. A copy not
   yet delivered carries the latest text and path and obeys the latest expiry.
 - **A repeat of a dismissed id** changes nothing: it stays dismissed until it expires, you clear
-  it, or the user turns both of your app's switches off (which removes everything your app sent
+  it, or the user turns notifications off for your app (which removes everything your app sent
   them). After that the id is new again.
 - **Clear** removes the notice under the id, dismissed or not; an unknown id succeeds too. It
   does not recall a message already handed to Telegram or a push service. The id is then free.
@@ -102,15 +102,16 @@ out the launcher dot.
 
 ## Delivery
 
-- The user sees `notifications` as two switches, on the consent and in the app's settings
-  popup in Econumo: **Send you notifications** and **Show a dot on the icon**, both on by
-  default. `notifications` is granted while either is on; turning the last one off withdraws
-  it. With Send off your notices stay out of the Inbox and are not sent externally, but still
-  light the dot. With the dot off there is no dot.
+- The consent shows `notifications` as one switch, **Send you notifications**. The app's
+  settings popup in Econumo shows it as **Allow notifications** and, while it is on, three
+  switches under it, all on by default: **Alerts**, **Badge** and **Status text** (your
+  launcher text, contract.md section 11). `notifications` is granted while any of them is on;
+  turning the last one off withdraws it. With Alerts off your notices stay out of the Inbox and
+  are not sent externally, but still light the dot. With Badge off there is no dot.
 - The dot shows while the user has an active notice from you and a live connection of your app.
 - Each notice goes to each of the user's connected destinations at most once, only within the
   user's notification hours, never later than 24 hours after it was first sent, nor after its
-  expiry. A notice sent while Send was off is never delivered externally later.
+  expiry. A notice sent while Alerts was off is never delivered externally later.
 - The external message starts with Econumo's line "App: <your app's name>", then your text, then
   a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram may make
   a URL in your text clickable.

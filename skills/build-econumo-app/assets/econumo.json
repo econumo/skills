@@ -2,7 +2,7 @@
   "version": 1,
   "name": "Example app",
   "description": "Shows your accounts inside Econumo.",
-  "permissions": ["read"],
+  "permissions": ["read", "notifications"],
   "page": "/",
   "logo": "/logo.svg",
   "icon": "extension"
