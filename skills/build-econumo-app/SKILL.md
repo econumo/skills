@@ -1,6 +1,6 @@
 ---
 name: build-econumo-app
-description: Builds Econumo embedded apps according to the Econumo app standard (manifest and permissions, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, AI, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest or its permissions, make an existing web app embeddable in or open inside Econumo, add Econumo sign-in, notifications, AI or launcher text to an app, migrate an app from the old "access" manifest field, or review an app for conformance, even if they never say "embedded".
+description: Builds Econumo embedded apps according to the Econumo app standard (manifest and permissions, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, AI, service worker and code reset, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest or its permissions, make an existing web app (also one with a service worker) embeddable in or open inside Econumo, add Econumo sign-in, notifications, AI or launcher text to an app, migrate an app from the old "access" manifest field, or review an app for conformance, even if they never say "embedded".
 ---
 
 # Build an Econumo embedded app
@@ -22,8 +22,10 @@ you target is the authority and wins over anything here.
 | `references/allowed-routes.md` | choosing permissions and before calling any route |
 | `references/notifications.md` | the app sends notifications |
 | `references/ai.md` | the app uses AI (official apps only) |
+| `references/service-worker.md` | the app has a service worker or caches its code in the browser; also before using `failed` |
 | `references/local-testing.md` | running the app against a real Econumo |
 | `assets/econumo-app.js`, `assets/econumo-app.d.ts` | Econumo's reference client, copied unchanged from `docs/apps/` in the Econumo repo; use it, do not rewrite the protocol |
+| `assets/econumo-reset.html` | Econumo's reset page, copied unchanged from `docs/apps/`; only an app with a service worker serves it, as is, at `/.well-known/econumo-reset.html` |
 | `assets/app.js`, `assets/index.html`, `assets/econumo.json`, `assets/logo.svg`, `assets/serve.py` | the minimal browser-only starter; its approval, handshake, exchange, API reads, `init.permissions`, routes, launcher text and a restart after a permission switch were run against a real Econumo (token refresh, 401 renewal, notification sends and AI were not; exact list in `local-testing.md`) |
 
 ## Workflow
@@ -61,6 +63,10 @@ Write down, before any code:
   for a client secret, background work, notifications while closed, or data of its own).
 - **Instances served.** One Econumo origin (the usual case: pin it) or many (each issuer is a
   separate tenant from an allowlist).
+- **Code in the browser or not.** No service worker is simplest (the starter has none). An app
+  with one declares `"offline": true`, keeps the worker's scope off `/.well-known/` (so its pages
+  live under a path such as `/app/`), serves Econumo's reset page and follows the worker rules
+  (step 9 and `references/service-worker.md`).
 
 ### 2. Scaffold
 
@@ -92,10 +98,12 @@ Required: `version` (`1`), `name` (at most 60 characters), `permissions`, `page`
 `description` (200), `names`/`descriptions` (keys `de en es fr it nl pl pt ru uk zh`),
 `logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
 `issuers` (the Econumo origins a single-instance app works with, so other servers refuse it
-cleanly; a courtesy, not a defence). `permissions` is a list of `read`, `users`, `write`,
+cleanly; a courtesy, not a defence), `offline` (`true` only for an app with a service worker,
+step 9; not a permission). `permissions` is a list of `read`, `users`, `write`,
 `import`, `notifications`, `ai`, each at most once, with at least `read` or `users`; the old `access` and
 `"notifications": true` fields no longer exist. All paths: start with one `/`, at most 200
-bytes, no `..`, no backslash, no control characters. Field rules and refresh behavior:
+bytes, no `..`, no backslash, no control characters; a path the frame opens (`page`, `route`,
+a notification's `path`) is never `/.well-known` or under it. Field rules and refresh behavior:
 `contract.md` section 3. Changing `permissions` or the origin later makes every user approve
 again.
 
@@ -133,6 +141,9 @@ custom client must keep (`contract.md` sections 5 to 9):
   your server, which checks `issuer` against its allowlist, exchanges (with the secret if
   confidential), refuses redirects and private addresses when calling the issuer, reads
   `get-user-data`, and opens its own session for `(issuer, data.user.id)`.
+
+Only when the app's own code cannot load or start (after `init`), post `frame.failed()`: never
+from a running app (step 9 says why).
 
 Navigation inside the frame: keep it client-side. A full document reload repeats the handshake
 and loses in-memory tokens. Report each in-app path with `frame.route(path)` (Econumo keeps it
@@ -188,14 +199,34 @@ it; the schema must fit the strict structured-output subset); `frame.makeAIDecis
 `Retry-After`, but treat `retryAfter` as possibly `undefined`), never retry in a loop.
 Econumo's AI allowlist does not apply to what the app sends: send only what the request needs.
 
-### 9. Settings
+### 9. A service worker (only if the app caches its code)
+
+Read `references/service-worker.md` in full; it also covers an existing app that already has a
+worker. Declare `"offline": true`, and serve `assets/econumo-reset.html` byte for byte at
+`/.well-known/econumo-reset.html` (200, no redirect, `text/html`, `no-store`, the page's
+`frame-ancestors`). Then Econumo can clear the app's cached code without running it: on its
+own when the app does not start, and on the user's Reset app. Two rules decide whether that
+works:
+
+- **No worker's scope includes `/.well-known/`**: a reset page served by a broken worker could
+  not remove it. A root-scoped worker (`/sw.js`, scope `/`) breaks this; move the app's pages
+  under a path and register a worker at a new address with that scope.
+- **The worker script's address is served for good**: a browser keeps a worker whose script
+  answers 404, so the address must always be able to serve a worker that removes itself (the
+  kill switch).
+
+`frame.failed()` tells Econumo the build cannot start (its code does not load, its first render
+throws, the server refuses the build). Only then, after `init`, never from a running app: Econumo
+removes the frame and the user's unsaved work is lost.
+
+### 10. Settings
 
 There is no settings surface. Econumo's own settings popup for the app (the gear in its header
 above the frame, and Settings > Apps) shows what the app may do with a switch for each
 optional permission, the notification switches, Open and Uninstall; the app cannot add to it. Put the app's own preferences in its page, for example
 behind a route such as `/preferences` reported with `route`, so Back works.
 
-### 10. Security requirements
+### 11. Security requirements
 
 - `frame-ancestors` lists the Econumo origin(s) you trust on every page; HTTPS in production.
 - Accept shell messages only from `window.parent`, the pinned origin and shaped
@@ -210,7 +241,7 @@ behind a route such as `/preferences` reported with `route`, so Back works.
 - Logo: PNG served as `image/png` (with the PNG signature) or SVG served as `image/svg+xml`, on
   the app's origin, at most 64 KB.
 
-### 11. Test against a real Econumo
+### 12. Test against a real Econumo
 
 Follow `references/local-testing.md`. Short version: Econumo needs `ECONUMO_APPS=true` (apps are
 off by default) and an `ECONUMO_URL` that is an `https://` origin with no path, or
@@ -238,7 +269,8 @@ the app and which only by reading the code.
       `init.permissions` lists it; the app works with them off; a frame restart after a
       permission change starts cleanly.
 - [ ] The page works when opened at any path it reports (server fallback to the app's HTML).
-- [ ] `ready` within 10 seconds of load; works after a full Econumo reload and on a deep link.
+- [ ] `ready` within 10 seconds of each load and 20 seconds of the frame's creation; works
+      after a full Econumo reload and on a deep link.
 - [ ] Reference client (or an equivalent) with `trustedIssuers` set; no message accepted from
       another window or origin.
 - [ ] Identity from `get-user-data`, never `init.userId`.
@@ -260,6 +292,12 @@ the app and which only by reading the code.
       `init.ai`; refusals handled by `err.code` (`not_approved`, `unavailable`, `off`, `failed`),
       429 by `retryAfter`, no retry loop; reply schema in the strict subset; only the data the
       request needs is sent.
+- [ ] Service worker (if any), per `service-worker.md`: `"offline": true`; no worker's scope
+      includes `/.well-known/` and no frame path lies under it; the reset page served as is
+      (`cmp` with `assets/econumo-reset.html`); the worker script's address never removed (kill
+      switch); nothing about the user in a cache (no API answer stored). No worker: no `offline`.
+- [ ] `failed` (if used) only from a build that cannot start, after `init`; never from a running
+      app.
 - [ ] `Content-Security-Policy: frame-ancestors <Econumo origin>`; HTTPS in production; logo type
       and size right.
 - [ ] Econumo data rendered as text; no tokens or personal data in the app's own logs.
@@ -292,4 +330,9 @@ the app and which only by reading the code.
 | Matching translated error text | breaks in other languages | `messageCode`, HTTP status, `errors` keys |
 | `"path": ""` in a notification | 400 on `path` | omit `path` |
 | App on Econumo's own origin, or a user install on a LAN address | refused (the LAN install works only with `ECONUMO_APPS_ALLOW_HTTP=true`) | its own public https origin; operator registration for private addresses |
+| `failed` posted from a running app (a missing lazy chunk, an API error) | Econumo removes the frame; unsaved work is lost | `failed` only while the build starts; otherwise keep the input and offer a reload |
+| Service worker registered at `/` | its scope includes `/.well-known/`, so a broken worker could serve the reset page | pages under a path such as `/app/`, worker scope `/app/` |
+| Worker script removed or 404 when the app drops its cache | browsers keep the old worker and its old code | serve the kill-switch worker at that address for good |
+| Reset page rebuilt, minified, redirected or answered by the SPA fallback | Econumo's check fails and the app is stored without `offline`: no reset | serve `assets/econumo-reset.html` as is, 200, `no-store` |
+| API answers stored in the worker's cache | the user's data stays in the browser's caches | cache the app's code only |
 | Econumo in a port-mapped container, app on the host's `localhost` | manifest fetch fails | native Econumo or host networking (`local-testing.md`) |

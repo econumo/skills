@@ -61,7 +61,7 @@ destination. The user's settings are never disclosed and there is no delivery re
 |---|---|
 | `id` | required; your own key: 1 to 200 characters, compared exactly, never trimmed. Refused if it holds a control or format character (tab, bidi override, zero-width character, U+0000), U+2028 or U+2029, U+FFFD, or one of the blank fillers U+115F, U+1160, U+3164, U+FFA0, U+2800 |
 | `text` | required; plain text, at most 200 characters, never rendered as markup. Same refused characters as `id` except the zero-width joiner U+200D (emoji sequences need it). A text made only of spaces, joiners, variation selectors (U+FE00 to U+FE0F) and fillers is refused as empty |
-| `path` | optional; a path in your app, opened in the frame (`/apps/<id>?p=<path>`) when the user taps the notice. The manifest path rules (at most 200 bytes, one leading `/`, no backslash, no `..` segment, no control, format or separator character), no filler, and the whole path, query and fragment included, must percent-decode to a string with none of those characters. Omit the field (or send `null`) for no path; `""` is refused |
+| `path` | optional; a path in your app, opened in the frame (`/apps/<id>?p=<path>`) when the user taps the notice. The manifest path rules (at most 200 bytes, one leading `/`, no backslash, no `..` segment, no control, format or separator character, not `/.well-known` or under it), no filler, and the whole path, query and fragment included, must percent-decode to a string with none of those characters. Omit the field (or send `null`) for no path; `""` is refused |
 | `expiresAt` | optional; UTC, exactly `YYYY-MM-DD HH:MM:SS` (no fraction, zone or surrounding space), in the future and at most 30 days ahead. Default: 7 days from now |
 
 ## Refusals

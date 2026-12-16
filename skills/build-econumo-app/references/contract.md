@@ -1,7 +1,8 @@
 # The Econumo embedded app contract (version 1)
 
 Derived from the Econumo repository: `docs/apps.md` (the developer guide), the reference client
-`docs/apps/econumo-app.js` (copied unchanged to this skill's `assets/`),
+`docs/apps/econumo-app.js` and the reset page `docs/apps/econumo-reset.html` (both copied
+unchanged to this skill's `assets/`),
 `docs/internals/embedded-apps.md` (permissions, app AI),
 `docs/superpowers/specs/2026-11-29-embedded-apps-design.md` (Frontend rules, Hardening rules),
 `internal/model/app.go` (`ParseAppManifest`, `ValidAppPath`, limits),
@@ -10,10 +11,11 @@ and `usecase.go` (token endpoint, lifetimes), `internal/authserver/oauthhttp/han
 `internal/web/middleware/{auth.go,middleware.go,appaccess.go}` (scope gate, CORS),
 `internal/web/httpx/{envelope.go,errors.go}` (response envelope), and
 `web/src/features/apps/{protocol.ts,frameController.ts,AppFrameHost.tsx}` (the shell's side).
-Checked on 2026-12-14. If this disagrees with `docs/apps.md` in the Econumo version you target,
+Checked on 2026-12-15. If this disagrees with `docs/apps.md` in the Econumo version you target,
 the doc wins.
 
-Notifications are in `notifications.md`, AI in `ai.md`; the routes each permission reaches are in
+Notifications are in `notifications.md`, AI in `ai.md`, a service worker and Econumo's reset of
+the app's code in `service-worker.md`; the routes each permission reaches are in
 `allowed-routes.md`.
 
 ## Contents
@@ -119,6 +121,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
+| `offline` | no | `true` or `false` (default `false`; `null` reads as absent, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code (`service-worker.md`). Not a permission: changing it needs no new approval. An app without a service worker leaves it out |
 
 - `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
   install, approval and `issue-app-code` answer 400 with `messageCode`
@@ -139,6 +142,9 @@ send `application/json` anyway). The logo, too, must answer `200`.
   with `/`, does not start with `//`, at most 200 bytes, no backslash, no control or format
   character and no line or paragraph separator, no `..` segment, also checked after
   percent-decoding the part before `?` or `#` once and twice. A query string is allowed.
+  A path the frame opens (`page`, `route`, a notification's `path`) may also not be
+  `/.well-known` or lie under it, checked the same way; `logo` may. `/.well-known/` belongs to
+  Econumo's manifest and reset page, which no frame and no service worker of the app may own.
 - **Logo**: Econumo downloads it with the manifest and keeps its own copy; it never loads
   anything from your server to draw its sidebar. An SVG must be served with
   `Content-Type: image/svg+xml`; a PNG with `Content-Type: image/png` AND start with the PNG
@@ -151,7 +157,13 @@ send `application/json` anyway). The logo, too, must answer `200`.
   `permissions` (a name added or removed, an optional one included) revokes the user's
   approval, its codes and every token issued under it at once; the user sees the approval
   screen the next time they open the app. A change of `page` keeps the approval but restarts
-  an open frame (section 4).
+  an open frame (section 4). A change of `offline` applies silently.
+- **Reset page check**: whenever Econumo fetches a manifest that says `offline: true`, it also
+  fetches `<origin>/.well-known/econumo-reset.html`. A definite miss (a status other than 200
+  except 408, 429 or 5xx; a redirect; a type other than HTML; no `Econumo app reset` title;
+  over 64 KB) stores the manifest as if `offline` were `false`, so Econumo never offers a reset
+  that cannot work. No answer, 408, 429 or 5xx keeps the value already held (`false` for a new
+  app or a new origin). The rest of the manifest applies either way (`service-worker.md`).
 
 ### Permissions
 
@@ -207,7 +219,10 @@ in one step.
   partition. Do not depend on them.
 - The app must say `ready` within 10 seconds of the frame being created, or the shell replaces
   it with an error and a Try again button. The same 10 seconds start again on every later
-  `load` of the frame (your document navigated or reloaded).
+  `load` of the frame (your document navigated or reloaded), but the first `ready` is due
+  within 20 seconds of the frame being created however often it reloads itself. Online, an app
+  with `offline: true` is reset and opened once more before the error shows
+  (`service-worker.md`).
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in another
   tab, the app lock, navigating away from the app, a change of the approval, a change of the
   app's origin or `page` path, or a change of the set of granted permissions.
@@ -219,7 +234,8 @@ in one step.
   current `?p=` path: what the page held in memory is gone, it gets a new `init` with the new
   `permissions`, and it calls `authorize()` again (its old tokens still work, but the new
   document no longer has them). Otherwise the frame survives changes of `?p=` and the
-  settings popup opening and closing over it.
+  settings popup opening and closing over it; Reset app in the popup (apps with
+  `offline: true` only) replaces it.
 - Econumo draws its own header above the frame (logo, name, a gear that opens Econumo's
   settings popup for the app, see section 12). The
   app sets no title, size or focus; those messages do not exist.
@@ -254,6 +270,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL as `?p=`; a new history entry, or a replacement with `replace: true`. The path follows the path rules. |
 | `navigate` | `to` | Econumo goes to exactly one of `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's sidebar entry, in this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
+| `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. Only from a build that cannot start, never from an app already running: the shell removes the frame, and whatever the user had not saved is lost (a lazy chunk missing after a deploy is the app's own reload offer). An app with `offline: true` is repaired (`service-worker.md`); any other app gets the error notice with Try again. Only after `init`: before it the app does not know the shell's origin and may not post. |
 
 ## 6. The handshake
 
@@ -308,8 +325,9 @@ Reference client API (types in `assets/econumo-app.d.ts`):
   framing the app over plain http on a non-loopback host), or `init`'s error. Concurrent calls
   share one promise; calling again later is safe; each request that reaches the server costs one
   code from the rate limit.
-- `frame.route(path, { replace })`, `frame.navigate(to)`, `frame.launcher(text)`: post the
-  messages above.
+- `frame.route(path, { replace })`, `frame.navigate(to)`, `frame.launcher(text)`,
+  `frame.failed()`: post the messages above. `failed()` called before `init` arrived is dropped,
+  so load the app's code after `await frame.init`, or report the failure once `init` resolved.
 - `frame.setLauncherText(tokens, text)`: see section 11.
 - `frame.askAI(tokens, { system?, prompt, schema? })` and
   `frame.makeAIDecision(tokens, { state?, questions })`: see `ai.md`.
@@ -500,6 +518,9 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   lists with a switch for each optional one (`notifications`, `ai`), and while
   `notifications` is granted the user's two notification switches (saved with Save).
   Switching a permission there restarts the frame when the popup closes (section 4).
+  For an app with `offline: true` the popup also has Reset app (online only), which clears the
+  app's code in this browser through its reset page and, over the app, opens it again once the
+  popup is closed (`service-worker.md`).
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
   Settings > Apps. The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
@@ -523,7 +544,8 @@ probe routes you are not allowed; users see it.
 | Name / description | 60 / 200 characters |
 | Paths | 200 bytes |
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
-| `ready` after the frame is created or reloaded | 10 s |
+| `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
+| Reset page | 64 KB; answers within 10 s |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute |
