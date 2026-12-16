@@ -63,6 +63,11 @@ and could not be trusted to remove it.
 - A scope cannot leave out a sub-path. So the app's pages live under a path of their own (for
   example `/app/`), the worker is registered with that scope (`scope: '/app/'`), and the
   manifest's `page` and every path the app reports are under it.
+- A scope matches by prefix. The manifest's `page` is `/app/` with the trailing slash: `/app` is
+  not in the scope `/app/`, so the first page would load past the worker. An app that wants
+  `/app` itself registers with the scope `/app`, which then also covers siblings such as
+  `/apple`, and serves that worker's script outside `/app/` (`/app-sw.js`, say): a script at
+  `/app/sw.js` may not take a scope above `/app/` without a `Service-Worker-Allowed` header.
 - For the same reason no path the frame opens (`page`, `route`, a notification's `path`) may be
   `/.well-known` or lie under it; `logo` may (`contract.md` section 3).
 - An app that already shipped a root-scoped worker (say `/sw.js`) gives the new worker a new
@@ -73,6 +78,18 @@ and could not be trusted to remove it.
   would also remove the new registration. The old worker's removal deletes every cache of the
   origin once, the new worker's too; the new worker refills it on its next self-check
   (section 5). An app that never had a worker at `/` picks any script address and keeps it.
+- During that move, a browser whose old root worker has not fetched the kill switch yet still
+  has a worker over `/.well-known/`: the first open after the move can come from the old build,
+  and the first reset there can fail once. That is expected. Let the new page ask the old
+  registration to update at once, so the kill switch arrives sooner:
+
+  ```js
+  const root = await navigator.serviceWorker.getRegistration('/')
+  if (root && root.scope === location.origin + '/') root.update().catch(() => {})
+  ```
+
+  Old in-app addresses outside the new path (from `?p=` links and notifications users still
+  have) redirect into it, `/budget` to `/app/budget` say. Only the reset page may not redirect.
 
 ## 4. The reset page
 
@@ -129,7 +146,14 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
 - **Nothing about the user in a cache.** Never store an API answer, or anything else that depends
   on who is signed in: the caches hold the app's code, nothing else.
 
-The registration, as an illustration (not run here; the scope and file names are yours):
+**Generated workers** (Workbox, vite-plugin-pwa and the like, the usual case in an existing
+app): check what the tool generates against each rule above, above all the scope and the base
+path it registers (never `/`), that it caches no API answer at run time, how it reads its
+precache (by name, the previous build kept) and whether it serves navigations from that
+precache. Look each setting up in the tool's own documentation for the version you use.
+
+The registration, as an illustration (the scope and file names are yours; run once in Chromium
+with the kill switch of section 8):
 
 ```js
 if ('serviceWorker' in navigator) {
@@ -215,7 +239,21 @@ Give the app a switch that makes its server answer, at the worker script's addre
 that activates at once (`skipWaiting()`), deletes every cache and unregisters itself; asked to
 check itself, it does the same. Pages that still register it do no harm: it removes itself
 again. Keep `offline: true` in the manifest while the switch is on, so every reset keeps
-working.
+working. The kill-switch worker, answering the same check message the registration in
+section 5 sends (run once in Chromium: an installed worker with a cache was gone after the
+switch):
+
+```js
+async function removeAll() {
+  for (const name of await caches.keys()) await caches.delete(name)
+  await self.registration.unregister()
+}
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (event) => event.waitUntil(removeAll()))
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'check-build') event.waitUntil(removeAll())
+})
+```
 
 Never remove the worker script's address, also when the app gives up its code cache for good:
 browsers keep a worker whose script answers 404, so a device that cached the app once would keep
