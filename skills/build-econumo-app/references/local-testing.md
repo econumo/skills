@@ -22,7 +22,8 @@ in the settings popup, the frame held while the popup was open and restarted wit
 `init.permissions` after it closed. Not run: token refresh and the 401 renewal, theme and
 language switching, Back, opening the page in its own tab, a granted notification send or
 clear, old tokens after a refresh, the console and network leak scan, an app with `users` alone, `write` and `import`
-routes, and any AI call (no provider configured). If this disagrees with `docs/apps.md`
+routes, any AI call (no provider configured), and anything of `service-worker.md` (a service
+worker, `offline: true`, the reset page, `failed`, Reset app, the automatic repair). If this disagrees with `docs/apps.md`
 in the Econumo version you target, the doc wins.
 
 ## Contents
@@ -132,8 +133,9 @@ frame fails with a CORS error right after registering, wait a minute.
    data" with what it covers, "Add and change transactions", "Import data", and "Send you
    notifications" / "Use AI with your data" marked Optional, each with a switch that starts
    off). Switch on the optional ones you want to test and click Allow.
-3. The frame loads your page; it must say `ready` within 10 seconds or Econumo shows an error
-   with Try again.
+3. The frame loads your page; it must say `ready` within 10 seconds (20 seconds in all before
+   the first `ready`, however often the page reloads) or Econumo shows an error with Try again
+   (an app with `offline: true` is first reset and opened once more).
 4. The gear in Econumo's header opens Econumo's settings popup for the app over the frame
    (`?settings=1`): the same permission rows with switches for the optional ones, and the two
    notification switches while `notifications` is granted. Closing it (X, Escape or Back)
@@ -166,6 +168,19 @@ frame fails with a CORS error right after registering, wait a minute.
   `authserver.app_ai_not_approved`; with no AI provider on the server, an app granted `ai` sees
   `init.ai.ask` and `init.ai.decisions` both false and gets `authserver.app_ai_unavailable`, and
   must stay usable.
+- Service worker (if the app has one, `service-worker.md`):
+  - `curl -i <app origin>/.well-known/econumo-reset.html` answers 200 with no `Location`,
+    `text/html`, `Cache-Control: no-store` and the `frame-ancestors` header, and
+    `curl -s <app origin>/.well-known/econumo-reset.html | cmp - <skill>/assets/econumo-reset.html`
+    is silent.
+  - In the browser's developer tools (Application > Service workers), the worker's scope does
+    not include `/.well-known/`.
+  - After `app:update <id> --refresh`, the app's settings popup shows Reset app. Press it over
+    the app: the frame goes away, Econumo says the app was reset, and after closing the popup
+    the app opens again; the developer tools show no worker and no Cache Storage for the app's
+    origin until the app registers its worker again.
+  - Make the first render throw (or serve a broken build): the app posts `failed`, Econumo
+    resets it and opens it once more; a second failure shows the error with Try again.
 - The browser console has no CSP, CORS or `postMessage` errors, and nothing in the console,
   the URL or the network log of your own server contains a token, code or verifier.
 
@@ -176,6 +191,9 @@ frame fails with a CORS error right after registering, wait a minute.
 | `app:register` fails to fetch | app not running yet, manifest invalid (see `contract.md` field rules), or Econumo cannot reach the address (container networking) |
 | No Apps group in the sidebar | `ECONUMO_APPS` not on, `ECONUMO_URL` not a valid issuer, or the tab is not at exactly `ECONUMO_URL` |
 | Frame shows Econumo's error after 10 s | the page never sent `ready` (script error, `ready` before `load` without a later message), or `frame-ancestors` does not list the Econumo origin |
+| Frame shows Econumo's error after 20 s although each load says `ready` in time | the page reloads itself before its first `ready`; the first `ready` is due 20 s after the frame was created |
+| No Reset app in the settings popup | the manifest has no `offline: true`, or Econumo's check of `/.well-known/econumo-reset.html` failed (not 200, a redirect, not HTML, no `Econumo app reset` title, over 64 KB) and the app was stored without it; fix the page and run `app:update <id> --refresh` |
+| "Could not reset the app" | the reset page did not answer `ok: true` within 10 s: not framable (`frame-ancestors`), changed by a build step, controlled by a worker whose scope includes `/.well-known/`, or a worker registered again meanwhile |
 | `init` never resolves | `trustedIssuers` does not equal `ECONUMO_URL` exactly (scheme, host, port) |
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |

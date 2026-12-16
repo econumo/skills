@@ -1,0 +1,232 @@
+# A service worker and Econumo's reset of the app's code
+
+Derived from the Econumo repository: `docs/apps.md` ("Keeping the app's code in the browser",
+"The manifest", "The frame", "Messages", "Limits", "Security checklist"), the reset page
+`docs/apps/econumo-reset.html` (copied unchanged to this skill's `assets/`), the reference client
+`docs/apps/econumo-app.js` (`frame.failed()`), and `docs/internals/embedded-apps.md`
+("Code reset"). Checked on 2026-12-15. If this disagrees with `docs/apps.md` in the Econumo
+version you target, the doc wins. None of this was run against a real Econumo for this skill
+(`local-testing.md`).
+
+## Contents
+
+1. When this applies
+2. What a reset does
+3. The worker's scope
+4. The reset page
+5. Rules for the worker
+6. `failed`: only from a build that cannot start
+7. When Econumo clears the code
+8. The kill switch
+9. Checklist
+
+## 1. When this applies
+
+An app may keep its page, scripts, styles and fonts in the browser with a service worker, so it
+opens faster. A cached build can also break: a bad deploy, a file gone missing, a build too old
+for the app's server. Econumo can then clear that code without running any of it, through a
+small static page the app serves.
+
+- An app with a service worker (any worker that caches the app's code) declares
+  `"offline": true` in its manifest and follows this whole file: the scope rule, the reset page,
+  the worker rules, `failed`, the kill switch.
+- An app without a service worker leaves `offline` out and needs none of it. It may still post
+  `failed` (section 6); Econumo then shows its error notice with Try again.
+- `offline` is not a permission: adding or removing it needs no new approval.
+- Econumo checks the reset page whenever it fetches a manifest with `offline: true` (install,
+  the daily refresh, `app:update --refresh`). If the page is definitely
+  missing or wrong, Econumo stores the app as if `offline` were `false`: no Reset app, no
+  automatic repair (`contract.md` section 3, "Reset page check").
+
+## 2. What a reset does
+
+Econumo puts the app's reset page in a hidden frame and posts it
+`{econumo: 1, type: "reset", id}`. The page unregisters every service worker of the app's
+origin, deletes every Cache Storage cache of the origin, checks that none is left and answers
+`{econumo: 1, type: "reset", id, ok}`. An API the browser does not offer there counts as empty.
+
+- Every worker and every cache of the origin goes, not only the app's build. Keep nothing in
+  Cache Storage that must survive a reset.
+- Cookies, `localStorage` and IndexedDB are not touched.
+- A reset never runs the app's code and never waits for it: that code may be what is broken.
+- The answer counts only from that frame, that origin and that id, within 10 seconds.
+
+## 3. The worker's scope
+
+No service worker's scope may include `/.well-known/`. The reason: the reset page must run
+outside any worker, because a page that a broken worker controls could be served by that worker
+and could not be trusted to remove it.
+
+- A worker registered at the root (`/sw.js` with the default scope `/`) includes
+  `/.well-known/` and breaks this rule. This is the usual setup of an existing single-page app,
+  so check it first.
+- A scope cannot leave out a sub-path. So the app's pages live under a path of their own (for
+  example `/app/`), the worker is registered with that scope (`scope: '/app/'`), and the
+  manifest's `page` and every path the app reports are under it. The worker script may stay
+  where it is, served at the same address as before (section 8).
+- For the same reason no path the frame opens (`page`, `route`, a notification's `path`) may be
+  `/.well-known` or lie under it; `logo` may (`contract.md` section 3).
+- An app that already shipped a root-scoped worker keeps serving that worker's script address,
+  now with the kill-switch worker of section 8, so every browser that registered it removes it;
+  the new worker is registered under the narrower scope.
+
+## 4. The reset page
+
+Serve `assets/econumo-reset.html` (Econumo's `docs/apps/econumo-reset.html`) at
+`<origin>/.well-known/econumo-reset.html`:
+
+- Static and as is: byte for byte, no build step, no bundler, minifier or template, nothing
+  injected. Copy the file; do not rewrite it. If your `Content-Security-Policy` allows scripts
+  by hash, allow its one inline script by the hash of the text between `<script>` and
+  `</script>`.
+- HTTP 200 directly, no redirect; `Content-Type: text/html`; `Cache-Control: no-store`.
+- The same `Content-Security-Policy: frame-ancestors <Econumo origin>` as the app's page, so
+  Econumo can frame it.
+- Its title stays `Econumo app reset`: Econumo looks for it, because many single-page apps answer
+  every address with their own page. Make sure your server's fallback to the app's HTML does not
+  answer this address instead of the file.
+- At most 64 KB.
+- Outside every worker's scope (section 3).
+
+The skill's `serve.py` serves it this way once the file is at `<app-dir>/.well-known/`.
+
+Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with no
+`Location`, `text/html`, `no-store`, the `frame-ancestors` header, and a body equal to the asset
+(`curl -s ... | cmp - assets/econumo-reset.html`).
+
+## 5. Rules for the worker
+
+- **Complete builds.** Precache every file of a build, downloaded past the browser's HTTP cache
+  (`cache: 'reload'`), then switch. Call `skipWaiting()` on install. Keep the current and the
+  previous build's cache, so a frame still open can load its lazy chunks, and delete older ones.
+  Fonts may be cached on first use instead, into the current build's cache and only if that cache
+  exists.
+- **Read caches by name.** Take the page from the current build's cache by name, never from a
+  search over all caches. Every navigation in the worker's scope gets the cached page, whatever
+  its path. Read with `caches.match(request, { cacheName })`, never through `caches.open()`,
+  which creates the cache again, empty, right after a reset.
+- **No cache, use the network.** A worker whose cache is gone answers from the network. After a
+  reset a worker that survives in a frame still running therefore cannot bring the broken build
+  back.
+- **Updates.** Register with `updateViaCache: 'none'` and call `update()` on every online open.
+  Serve the worker script with `Cache-Control: no-cache`.
+- **Self-check on every open.** After `register()` resolves, the page posts a message of its own
+  to the registration's active worker, if there is one (this message is between your page and
+  your worker, not part of Econumo's protocol). A worker whose current build is missing from its
+  cache, or incomplete there, downloads that build again. It refills only its own build and
+  never stores another build's page under its name: check which build the server answers with,
+  since the server may have moved on. The reason: after a reset, Chromium hands a reopened app
+  its old worker back while another tab still uses it, and with the same script nothing is
+  installed again, so without this check the app would stay uncached.
+- **One build behind.** The page is served from the cache first, so the app can run one build
+  behind its server: the app's API must accept the previous build. A device back after months
+  runs a much older one, so the app sends an API version number when it starts its session; a
+  server that no longer accepts it refuses, and the app posts `failed`.
+- **Nothing about the user in a cache.** Never store an API answer, or anything else that depends
+  on who is signed in: the caches hold the app's code, nothing else.
+
+The registration, as an illustration (not run here; the scope and file names are yours):
+
+```js
+if ('serviceWorker' in navigator) {
+  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/app/', updateViaCache: 'none' })
+  if (navigator.onLine) reg.update().catch(() => {})
+  reg.active?.postMessage({ type: 'check-build' })
+}
+```
+
+## 6. `failed`: only from a build that cannot start
+
+Post `failed` (`frame.failed()`) when the app's code does not load, its first render throws, or
+its server answers that this build is too old. Never from an app that is already running.
+
+The reason: on `failed` Econumo removes the frame at once, and whatever the user typed and had
+not saved is lost. A frame left open over a deploy and a reset can miss a lazy chunk it had not
+loaded yet, as after any deploy; the app handles that as it would without Econumo: it keeps what
+the user typed and offers a reload. A network or API error later on is shown in the app, not
+reported with `failed`.
+
+`failed` is accepted from every app. With `offline: true` (and online) Econumo repairs the app
+(section 7); without it, Econumo shows its error notice with Try again.
+
+A `failed` sent before `init` is dropped (the app does not know the shell's origin yet), so load
+the app's own code only after `await frame.init`. A small boot module that holds only the
+reference client does that:
+
+```js
+import { connectEconumoFrame } from './econumo-app.js'
+
+const frame = connectEconumoFrame({ trustedIssuers: ['https://econumo.example.com'] })
+let info
+try {
+  info = await frame.init
+} catch {
+  document.body.textContent = 'Open this app inside Econumo.'
+}
+if (info) {
+  try {
+    const { start } = await import('./main.js')
+    await start(frame, info) // the first render only; later errors are the app's own
+  } catch {
+    frame.failed()
+  }
+}
+```
+
+An app that says `ready` before its interface has loaded is otherwise broken without Econumo
+knowing; `failed` is how it tells.
+
+## 7. When Econumo clears the code
+
+| Level | When | What happens |
+|---|---|---|
+| 1. New build | every open | nothing on Econumo's side: the worker's `update()` finds the new build and installs it whole |
+| 2. Self-repair | online, the app says no `ready` in time, or posts `failed` | Econumo removes the frame, runs the reset page and opens the app once more at the same path, once each time the app is opened. A second failure shows the error notice; its Try again resets again and opens the manifest's `page` |
+| 3. Reset app | the user presses Reset app in the app's settings popup, over the app or from Settings > Apps (online only) | Econumo runs the reset page and says when it is done. Over the app it takes the frame away at once and opens the app again in that tab once the popup is closed |
+| 4. Clear the cache and reload | the user runs it from Econumo's Settings | every listed app with `offline: true` is reset on its next online open |
+| 5. Kill switch | the app's operator | the app's server serves a worker that removes the caches and itself (section 8) |
+
+- "In time" is 10 seconds after each `load` of the frame, and 20 seconds in all before the first
+  `ready` however often the page reloads itself (`contract.md` section 4).
+- A reset that could not finish (the tab was closed, the reset page did not answer) runs before
+  the app next opens in that browser, also after the user signed out and in again. So does a
+  `failed` posted while the browser is offline: the reset runs on the next online open.
+- One reset of an origin runs at a time in a browser: a reset first waits up to 15 seconds for
+  one in another tab. When the reset page then gives no `ok: true` within 10 seconds, the frame's
+  place shows "Could not reset the app" with Try again and Open anyway. Open anyway opens the
+  app with whatever code the browser holds (after a second failure, at the manifest's `page`);
+  the reset is still done before the next open. In the settings popup a failure shows the text
+  alone.
+- A frame already running is left alone, in other tabs too; only Reset app replaces the frame
+  in its own tab.
+- Uninstalling an app with `offline: true` also resets it, best effort.
+- Without `offline: true`, a missing `ready` and `failed` show the error notice only.
+- An app on Econumo's own origin has no reset.
+
+## 8. The kill switch
+
+Give the app a switch that makes its server answer, at the worker script's address, a worker
+that activates at once (`skipWaiting()`), deletes every cache and unregisters itself; asked to
+check itself, it does the same. Pages that still register it do no harm: it removes itself
+again. Keep `offline: true` in the manifest while the switch is on, so every reset keeps
+working.
+
+Never remove the worker script's address, also when the app gives up its code cache for good:
+browsers keep a worker whose script answers 404, so a device that cached the app once would keep
+its old code. A browser that has the worker registered must always be able to fetch a script
+that removes it: serve the kill-switch worker there for good.
+
+## 9. Checklist
+
+- [ ] `"offline": true` in the manifest exactly when the app has a service worker.
+- [ ] No worker's scope includes `/.well-known/`; no frame path is `/.well-known` or under it.
+- [ ] `/.well-known/econumo-reset.html` is the asset byte for byte: 200 with no redirect,
+      `text/html`, `no-store`, the same `frame-ancestors`, title `Econumo app reset`.
+- [ ] Complete builds, current and previous kept, caches read by name, `update()` on every
+      online open, the self-check message on every open, the script served `no-cache`.
+- [ ] Nothing about the user in a cache: no API answer stored.
+- [ ] `failed` only while the build starts (load, first render, a build the server refuses),
+      after `init`; never from a running app.
+- [ ] The API accepts the previous build; an API version number lets the server refuse a much
+      older one.
+- [ ] A kill switch exists, and the worker script's address is served for good.
