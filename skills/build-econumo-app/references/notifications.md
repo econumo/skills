@@ -14,8 +14,8 @@ the doc wins.
 - The manifest's `permissions` list has `notifications`. The approval screen then shows the
   row "Send you notifications", marked Optional. Adding it to or removing it from a later
   manifest is a permission change: every user approves the app again.
-- The user granted it. `notifications` is optional: it is off on the approval screen until
-  the user switches it on, and the user can switch it on or off at any time in the app's
+- The user granted it. `notifications` is optional: it starts switched on on the approval
+  screen, and the user can switch it on or off at any time in the app's
   settings popup in Econumo, without a new approval. The operator can grant it for every user
   with `app:preinstall <id> --notifications`.
 - Check `init.permissions` before offering anything that depends on it. Econumo restarts the

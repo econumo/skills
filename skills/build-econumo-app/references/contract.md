@@ -177,8 +177,8 @@ in one step.
   manifest is refused the same way.
 - A required permission is all or nothing: the user approves every required one the manifest
   lists, or the app does not open.
-- An optional permission is off on the approval screen until the user switches it on. The
-  user can switch it on or off later in the app's settings popup without a new approval: the
+- An optional permission starts switched on on the approval screen; the user may switch it
+  off before allowing. The user can switch it on or off later in the app's settings popup without a new approval: the
   app's tokens keep working and the change applies to their next request. The shell restarts
   the frame whenever the set of granted permissions changes, so a new `init` carries the new
   list (section 4).

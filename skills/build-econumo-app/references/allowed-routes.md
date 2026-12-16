@@ -63,8 +63,8 @@ permission on the approval screen, and the activity log shows what the app did):
 | `users` | needs only the user's profile and the people they are connected with; pointless next to `read`, which covers both | required (all or nothing) |
 | `write` | adds, changes, moves or deletes transactions, or adds, changes or deletes budget comments | required (all or nothing) |
 | `import` | imports a CSV, imports or retries a queued bank transaction, or imports a deleted one again | required (all or nothing) |
-| `notifications` | sends notices (`notifications.md`) | optional: off until the user switches it on |
-| `ai` | asks the server's AI model (`ai.md`); official apps only | optional: off until the user switches it on |
+| `notifications` | sends notices (`notifications.md`) | optional: on until the user switches it off |
+| `ai` | asks the server's AI model (`ai.md`); official apps only | optional: on until the user switches it off |
 
 No app route edits or deletes accounts, folders, budgets, envelopes, limits, categories, tags,
 payees, labels, currencies, debts, recurring payments, settings, import rules or suggestions,
