@@ -51,7 +51,7 @@ Write down, before any code:
   sharing, sign-in, billing, privacy switches and import-credential routes are closed to
   every app.
 - **Notifications or not.** `notifications` in the list, and the user's grant: it is
-  optional, off until the user switches it on, and switchable at any time. A browser-only app
+  optional, on until the user switches it off, and switchable at any time. A browser-only app
   can notify only while open; reminders while closed need a server.
 - **AI or not.** `ai` in the list lets an official (operator-registered) app ask the server's
   AI model (`references/ai.md`); an app installed by address cannot list it. Optional like

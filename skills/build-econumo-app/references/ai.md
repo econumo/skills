@@ -31,9 +31,9 @@ all of these hold:
   official gets `authserver.app_ai_not_approved` on its next call.
 - **The manifest lists `ai`** in `permissions`. Adding it later is a permission change: every
   user approves the app again.
-- **The user granted it.** `ai` is optional: it is off on the approval screen under the row
+- **The user granted it.** `ai` is optional: it starts switched on on the approval screen under the row
   "Use AI with your data" and its hint "It will be able to send your data, including amounts
-  and transaction descriptions, to the AI provider.", until the user switches it on. The user
+  and transaction descriptions, to the AI provider.". The user
   can switch it on or off at any time in the app's settings popup in Econumo, without a new
   approval; the app's tokens keep working and the change applies to their next call. The
   operator can grant it for every user with `app:preinstall <id> --ai`.
@@ -170,7 +170,7 @@ message text.
 |---|---|---|
 | 401 `"Invalid access token"` | not a live token of this app (a session, a personal or MCP token, another `Origin`, an approval gone or replaced) | the 401 rule: renew once (refresh, else `authorize()`), retry once |
 | 402 | the user's account is read-only | hide AI until the next start |
-| `authserver.app_ai_not_approved` | the user has not granted `ai` (left off or switched off), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
+| `authserver.app_ai_not_approved` | the user has not granted `ai` (switched off at approval or later), or the app is not official | offer the feature only when `init.permissions` has `ai`; tell the user they can switch AI on in the app's settings in Econumo |
 | 429 `"Too many attempts. Try again later."` | over 20 calls a minute or 300 a day for this user and app, both routes together | the 429 carries `Retry-After` (seconds); wait that long (`err.retryAfter`, which may still be `undefined`: then wait a minute) and never retry in a loop |
 | `authserver.app_ai_unavailable` | the server has no model for this kind of call or cannot enforce reply schemas, or the provider refused this request with a schema | hide the feature only when `init.ai` says false or a request without a schema gets it too; a request with a schema may get it for that request alone |
 | validation error | the body breaks a rule above (`errors` names the field) | fix the request |

@@ -181,6 +181,6 @@ frame fails with a CORS error right after registering, wait a minute.
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
 | API call 401 right after exchange | route not reached by a permission the user granted (`allowed-routes.md`), or an `Origin` other than the app's |
 | `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or with neither `read` nor `users`, `write` or `import` without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
-| `init.permissions` lacks an optional permission | it is off until the user switches it on (approval screen or settings popup) |
+| `init.permissions` lacks an optional permission | the user switched it off (approval screen or settings popup) |
 | CORS error on `/api/v1/...` | CLI registration not picked up yet (wait a minute), or a custom request header outside the allowed list |
 | Logo missing | wrong `Content-Type`, PNG without its signature, over 64 KB, or not on the app's origin |
