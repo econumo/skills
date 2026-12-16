@@ -102,11 +102,11 @@ out the launcher dot.
 
 ## Delivery
 
-- The user has two switches per app in its settings popup in Econumo, shown while
-  `notifications` is granted: **Send notifications** and **Show a dot on the icon**, both on
-  after every approval and every time the user switches `notifications` on. With Send off your notices stay out
-  of the Inbox and are not sent externally, but still light the dot. With the dot off there is no
-  dot. With both off nothing you send is stored.
+- The user sees `notifications` as two switches, on the consent and in the app's settings
+  popup in Econumo: **Send you notifications** and **Show a dot on the icon**, both on by
+  default. `notifications` is granted while either is on; turning the last one off withdraws
+  it. With Send off your notices stay out of the Inbox and are not sent externally, but still
+  light the dot. With the dot off there is no dot.
 - The dot shows while the user has an active notice from you and a live connection of your app.
 - Each notice goes to each of the user's connected destinations at most once, only within the
   user's notification hours, never later than 24 hours after it was first sent, nor after its
