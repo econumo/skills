@@ -191,9 +191,9 @@ frame fails with a CORS error right after registering, wait a minute.
 | `app:register` fails to fetch | app not running yet, manifest invalid (see `contract.md` field rules), or Econumo cannot reach the address (container networking) |
 | No Apps group in the sidebar | `ECONUMO_APPS` not on, `ECONUMO_URL` not a valid issuer, or the tab is not at exactly `ECONUMO_URL` |
 | Frame shows Econumo's error after 10 s | the page never sent `ready` (script error, `ready` before `load` without a later message), or `frame-ancestors` does not list the Econumo origin |
-| Frame shows Econumo's error after 20 s although each load says `ready` in time | the page reloads itself before its first `ready`; the first `ready` is due 20 s after the frame was created |
+| Frame shows Econumo's error after 20 s, before 10 s passed since the last load | the page reloads itself again and again before its first `ready`; the first `ready` is due 20 s after the frame was created, however often it reloads |
 | No Reset app in the settings popup | the manifest has no `offline: true`, or Econumo's check of `/.well-known/econumo-reset.html` failed (not 200, a redirect, not HTML, no `Econumo app reset` title, over 64 KB) and the app was stored without it; fix the page and run `app:update <id> --refresh` |
-| "Could not reset the app" | the reset page did not answer `ok: true` within 10 s: not framable (`frame-ancestors`), changed by a build step, controlled by a worker whose scope includes `/.well-known/`, or a worker registered again meanwhile |
+| "Could not reset the app" | the connection dropped, or the reset page did not answer `ok: true` within 10 s: not framable (`frame-ancestors`), changed by a build step, controlled by a worker whose scope includes `/.well-known/`, or a worker registered again meanwhile |
 | `init` never resolves | `trustedIssuers` does not equal `ECONUMO_URL` exactly (scheme, host, port) |
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |

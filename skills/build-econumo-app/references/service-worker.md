@@ -62,13 +62,17 @@ and could not be trusted to remove it.
   so check it first.
 - A scope cannot leave out a sub-path. So the app's pages live under a path of their own (for
   example `/app/`), the worker is registered with that scope (`scope: '/app/'`), and the
-  manifest's `page` and every path the app reports are under it. The worker script may stay
-  where it is, served at the same address as before (section 8).
+  manifest's `page` and every path the app reports are under it.
 - For the same reason no path the frame opens (`page`, `route`, a notification's `path`) may be
   `/.well-known` or lie under it; `logo` may (`contract.md` section 3).
-- An app that already shipped a root-scoped worker keeps serving that worker's script address,
-  now with the kill-switch worker of section 8, so every browser that registered it removes it;
-  the new worker is registered under the narrower scope.
+- An app that already shipped a root-scoped worker (say `/sw.js`) gives the new worker a new
+  script address (say `/app/sw.js`, registered with scope `/app/`), and serves the kill-switch
+  worker of section 8 at the old address for good. Both cannot share one address: browsers that
+  registered the old worker keep its scope `/` and would update it to whatever the address
+  serves, so the real worker there would still cover `/.well-known/`, and a kill switch there
+  would also remove the new registration. The old worker's removal deletes every cache of the
+  origin once, the new worker's too; the new worker refills it on its next self-check
+  (section 5). An app that never had a worker at `/` picks any script address and keeps it.
 
 ## 4. The reset page
 
@@ -129,7 +133,7 @@ The registration, as an illustration (not run here; the scope and file names are
 
 ```js
 if ('serviceWorker' in navigator) {
-  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/app/', updateViaCache: 'none' })
+  const reg = await navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' })
   if (navigator.onLine) reg.update().catch(() => {})
   reg.active?.postMessage({ type: 'check-build' })
 }
@@ -151,7 +155,9 @@ reported with `failed`.
 
 A `failed` sent before `init` is dropped (the app does not know the shell's origin yet), so load
 the app's own code only after `await frame.init`. A small boot module that holds only the
-reference client does that:
+reference client does that. The `catch` around the app's code covers only loading it and its
+first render: sign-in (`authorize()`, the code exchange) and API calls come after, in the app's
+own code, and their errors (`not_approved`, a network error, a 401) never reach `failed`:
 
 ```js
 import { connectEconumoFrame } from './econumo-app.js'
@@ -166,7 +172,7 @@ try {
 if (info) {
   try {
     const { start } = await import('./main.js')
-    await start(frame, info) // the first render only; later errors are the app's own
+    start(frame, info) // synchronous first render; it starts sign-in without awaiting it here
   } catch {
     frame.failed()
   }

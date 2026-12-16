@@ -142,6 +142,9 @@ custom client must keep (`contract.md` sections 5 to 9):
   confidential), refuses redirects and private addresses when calling the issuer, reads
   `get-user-data`, and opens its own session for `(issuer, data.user.id)`.
 
+Only when the app's own code cannot load or start (after `init`), post `frame.failed()`: never
+from a running app (step 9 says why).
+
 Navigation inside the frame: keep it client-side. A full document reload repeats the handshake
 and loses in-memory tokens. Report each in-app path with `frame.route(path)` (Econumo keeps it
 as `?p=` so reload and Back work), render the path in `frame.on('route')`, and render
@@ -207,7 +210,7 @@ works:
 
 - **No worker's scope includes `/.well-known/`**: a reset page served by a broken worker could
   not remove it. A root-scoped worker (`/sw.js`, scope `/`) breaks this; move the app's pages
-  under a path and register that scope.
+  under a path and register a worker at a new address with that scope.
 - **The worker script's address is served for good**: a browser keeps a worker whose script
   answers 404, so the address must always be able to serve a worker that removes itself (the
   kill switch).
