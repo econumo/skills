@@ -36,7 +36,7 @@ all of these hold:
   and transaction descriptions, to the AI provider.". The user
   can switch it on or off at any time in the app's settings popup in Econumo, without a new
   approval; the app's tokens keep working and the change applies to their next call. The
-  operator can grant it for every user with `app:preinstall <id> --ai`.
+  operator can grant it when installing the app for users with `app:install <id> --ai`.
 - **The server has a model** for that kind of call (a chat model for `ask-ai`, a decision model
   for `make-ai-decision`), and **the user's own AI switch** in their Econumo settings is on.
 

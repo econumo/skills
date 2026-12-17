@@ -54,15 +54,15 @@ the app's code in `service-worker.md`; the routes each permission reaches are in
   trusted, so a private or loopback address works. `econumo app:update <id> --refresh` refetches
   the manifest now; `--app-url <origin>` moves the app; `--no-app-url` makes it a plain OAuth
   client again. `econumo app:make-global <id>` makes an app installed by address official.
-  `econumo app:preinstall <id> [--notifications] [--ai]` installs and approves an official app
-  for every user (in the menu, no approval screen): it grants every required permission the
-  manifest lists, and
-  `notifications` and `ai` only with their flags (each refused when the manifest does not list
-  it); the app's first `authorize()` simply succeeds. Each user can still switch
-  `notifications` and `ai` on or off in the app's settings popup. A change of the manifest's
-  `permissions` or of the app's origin ends that until the operator runs the command again
-  (users who never opened the app lose it from the menu meanwhile), so do not rely on it
-  across such a change.
+  `econumo app:install <id> [--notifications] [--ai]` installs and approves an official app,
+  once, for the users who exist then and do not have it (in the menu, no approval screen):
+  it grants every required permission the manifest lists, and `notifications` and `ai` only
+  with their flags (each refused when the manifest does not list it); for those users the
+  app's first `authorize()` simply succeeds. Users created later install the app themselves
+  and approve it. Each user can still switch `notifications` and `ai` on or off in the app's
+  settings popup. A change of the manifest's `permissions` or of the app's origin keeps the
+  app installed and makes every user approve it again, so do not rely on a silent first
+  `authorize()` across such a change.
 - Users install by address (Settings > Apps > Install a custom app) only while
   `ECONUMO_APPS_USER_INSTALL` is on: the address must be `https://` and resolve to a public
   address, unless the operator also set `ECONUMO_APPS_ALLOW_HTTP=true` (then `http://` and

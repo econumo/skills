@@ -117,8 +117,8 @@ It prints `client_id: <uuid>` (the app id, also `init.clientId`) and
 keep it on the app's server only. Other commands: `app:list`, `app:show <id>`,
 `app:update <id> --refresh` (refetch the manifest now, for example after changing
 `permissions`; it prints that approvals and connections were revoked when the list changed),
-`app:update <id> --app-url <origin>` (move), `app:preinstall <id> [--notifications] [--ai]`
-(approve for every user), `app:delete <id>`.
+`app:update <id> --app-url <origin>` (move), `app:install <id> [--notifications] [--ai]`
+(install and approve for the users who exist now), `app:delete <id>`.
 
 An app registered or changed with the CLI may take up to a minute before Econumo answers CORS for
 its origin (the server reloads the set at most once a minute). If the first API call from the
