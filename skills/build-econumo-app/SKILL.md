@@ -253,8 +253,10 @@ Official apps are registered by the operator with
 `econumo app:register "<name>" --app-url <app origin>` (the app must already be serving its
 manifest); `ECONUMO_APPS_USER_INSTALL` controls whether users may also install apps by address,
 which needs a public https address unless the operator also set `ECONUMO_APPS_ALLOW_HTTP=true`
-(then `http://` and private, LAN or loopback addresses work too). Then open the app from the
-sidebar's Apps group, click Allow, and run the checks in that file.
+(then `http://` and private, LAN or loopback addresses work too). An official app is opt-in:
+install it from Settings > Apps > Available apps (or have it preinstalled with
+`econumo app:preinstall <id>`). Then open the app from the sidebar's Apps group, click Allow,
+and run the checks in that file.
 
 ## Conformance checklist
 
