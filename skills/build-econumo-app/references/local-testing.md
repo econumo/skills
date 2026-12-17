@@ -126,7 +126,10 @@ frame fails with a CORS error right after registering, wait a minute.
 
 ## 4. What to click
 
-1. Reload Econumo. The sidebar has an Apps group with your app (its logo or icon, its name).
+1. Reload Econumo. An official app is opt-in, so a registered app is not in the sidebar yet:
+   install it from Settings > Apps > Available apps (or run `./econumo app:install <id>` for
+   the users who exist now). The sidebar then has an Apps group with your app (its logo or
+   icon, its name).
 2. Click it. Until approved it shows "Action required" in the sidebar. The first time, Econumo
    shows its approval screen ("Open an app in Econumo") instead of the frame: name, "Official",
    the description, then under "Access" one row per permission the manifest lists ("Read your
@@ -191,6 +194,7 @@ frame fails with a CORS error right after registering, wait a minute.
 |---|---|
 | `app:register` fails to fetch | app not running yet, manifest invalid (see `contract.md` field rules), or Econumo cannot reach the address (container networking) |
 | No Apps group in the sidebar | `ECONUMO_APPS` not on, `ECONUMO_URL` not a valid issuer, or the tab is not at exactly `ECONUMO_URL` |
+| App listed under Settings > Apps > Available apps but not in the sidebar | official apps are opt-in: click Install there, or run `app:install <id>` |
 | Frame shows Econumo's error after 10 s | the page never sent `ready` (script error, `ready` before `load` without a later message), or `frame-ancestors` does not list the Econumo origin |
 | Frame shows Econumo's error after 20 s, before 10 s passed since the last load | the page reloads itself again and again before its first `ready`; the first `ready` is due 20 s after the frame was created, however often it reloads |
 | No Reset app in the settings popup | the manifest has no `offline: true`, or Econumo's check of `/.well-known/econumo-reset.html` failed (not 200, a redirect, not HTML, no `Econumo app reset` title, over 64 KB) and the app was stored without it; fix the page and run `app:update <id> --refresh` |
