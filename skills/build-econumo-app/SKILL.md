@@ -173,7 +173,10 @@ loops (every request is in the user's activity log).
 At most 40 characters of plain text under the app's sidebar entry:
 `frame.setLauncherText(tokens, text)` stores it for every device
 (`POST /api/v1/apps/set-app-launcher`, no permission needed) and updates this tab at once.
-Keep it a short status ("3 due"), not marketing. Empty text clears it.
+Keep it a short status ("3 due"), not marketing. Empty text clears it. Econumo shows it only
+while the user allows notifications and keeps **Status text** on, so an app that sets it lists
+`notifications` in `permissions`; without the grant the text is stored but never shown, and the
+app is not told.
 
 ### 7. Notifications (only if the shape needs them)
 

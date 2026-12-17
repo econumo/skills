@@ -488,7 +488,11 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 
 ## 11. Launcher text
 
-Text under the app's sidebar entry, at most 40 characters of plain text:
+Text under the app's sidebar entry, at most 40 characters of plain text. It shows only while
+the user has granted `notifications` and keeps **Status text** on under Allow notifications in
+the app's settings popup; list `notifications` in the manifest to show it at all. Hidden text
+is still stored and accepted, and nothing tells the app it is hidden: it shows again when the
+user turns Status text or notifications back on.
 
 - `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's own
   token (no permission needed): stored for this user and app and shown on every device. Control
@@ -514,9 +518,10 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Apps have no settings surface; a manifest's `settings` key is ignored like any unknown field.
 - Econumo's own settings for an app are a popup, opened from the gear in its header above the
   frame (`?settings=1`, the frame stays as it is underneath) and from Settings > Apps: the
-  app's name, "Official" or its address, description, one row per permission the manifest
-  lists with a switch for each optional one (`notifications`, `ai`), and while
-  `notifications` is granted the user's two notification switches (saved with Save).
+  app's name, "Official" or its address, description, an Access list with one row per
+  permission the manifest lists except `notifications` (a switch for `ai`), and, when the
+  manifest lists `notifications`, a Notifications section: Allow notifications (the
+  permission) and, while it is on, Alerts, Badge and Status text. Every switch saves at once.
   Switching a permission there restarts the frame when the popup closes (section 4).
   For an app with `offline: true` the popup also has Reset app (online only), which clears the
   app's code in this browser through its reset page and, over the app, opens it again once the
