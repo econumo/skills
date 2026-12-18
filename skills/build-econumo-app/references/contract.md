@@ -444,7 +444,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 - Each code exchange is its own connection: every sign-in, so every time the app is opened (in a
   browser-only app), adds one. A user keeps at most 10 per app; the least recently used one
   beyond that is revoked. Connected apps shows an embedded app as one card whatever the number.
-  Prefer refreshing over a new `authorize()` while the document lives.
+  Prefer refreshing over a new `authorize()` while the document lives, except after a lost
+  connection: an app that saves data needs a new code then (section 16).
 - Keep tokens in memory, or on your server keyed by your own session. Never put tokens, the
   code or the verifier in the frame's URL, `localStorage`, `sessionStorage` or cookies, and never
   log them.

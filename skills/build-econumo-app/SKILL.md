@@ -267,7 +267,7 @@ removes the frame and the user's unsaved work is lost.
 There is no settings surface. Econumo's own settings popup for the app (the gear in its header
 above the frame, and Settings > Apps) shows what the app may do with a switch for each
 optional permission, the notification switches, Open and Uninstall; the app cannot add to it. Put the app's own preferences in its page, for example
-behind a route such as `/preferences` reported with `route`, so Back works.
+behind a route such as `/app/preferences` reported with `route`, so Back works.
 
 ### 11. Security requirements
 
