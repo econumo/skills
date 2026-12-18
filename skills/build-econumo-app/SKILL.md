@@ -81,9 +81,9 @@ build step and no framework:
   .well-known/econumo.json         manifest (from assets/econumo.json)
   .well-known/econumo-reset.html   Econumo's reset page (assets/econumo-reset.html, unchanged)
   app/index.html                   the page (from assets/index.html)
-  app/app.js                       handshake, tokens, API, routes, saved data (from assets/app.js)
-  app/econumo-app.js               reference client (assets/econumo-app.js, unchanged)
   app/sw.js                        service worker (from assets/sw.js)
+  app/build-1/app.js               handshake, tokens, API, routes, saved data (from assets/app.js)
+  app/build-1/econumo-app.js       reference client (assets/econumo-app.js, unchanged)
   logo.svg                         square logo, at most 64 KB
 ```
 
@@ -96,12 +96,13 @@ while a missing script is a 404; every response carries
 `Content-Security-Policy: frame-ancestors <econumo-origin>`; `/app/sw.js` is served `no-cache`
 and the reset page `no-store`.
 
-The worker serves the cached build, so list every new file in `FILES` in `sw.js` and raise the
-build number, in `sw.js` and in `index.html`'s `<meta name="build">`, with every deploy. While you
-develop, turn on "Bypass for network" in the browser's developer tools (Application > Service
+The worker serves the cached build, so list every new file in `FILES` in `sw.js`, and with every
+deploy raise the build number in three places: the directory's name, `BUILD` in `sw.js` and the
+script's address in `index.html`. Upload the directory first, then `index.html`, then `sw.js`
+(`service-worker.md` section 5 says why). While you develop, turn on "Bypass for network" in the browser's developer tools (Application > Service
 workers) instead.
 
-For an app without offline use, remove `sw.js`, the reset page, the `build` meta tag, `offline`
+For an app without offline use, remove `sw.js`, the reset page, `offline`
 from the manifest and, in `app.js`, `maintainWorker()`, `readSaved()` and the `frame.save` calls.
 Keep the handling of `online`: the connection can drop in any app. If the app already shipped
 with the worker, do not just remove it (step 9, the kill switch).
@@ -146,7 +147,8 @@ custom client must keep (`contract.md` sections 5 to 9):
   seconds for the code and makes one attempt.
 - `frame.on('online', fn)`: the frame stays when the connection drops. On `false`, abandon a
   session start in progress, make no request and disable what writes; on `true`, call
-  `authorize()` again, fetch and replace what is shown.
+  `authorize()` again, fetch and replace what is shown. A failure while online (a `timeout`, a 5xx)
+  brings no such message: offer Try again, as the starter does, and do not retry in a loop.
 - `exchangeCode(auth)` posts the form to `{issuer}/oauth/token` with `redirect_uri` equal to the
   app's origin exactly and `client_id` from `init`, no cookies, no Econumo credentials.
 - Identity is `data.user.id` from `GET /api/v1/user/get-user-data` after the exchange, keyed with
@@ -388,7 +390,9 @@ the app and which only by reading the code.
 | Worker script removed or 404 when the app drops its cache | browsers keep the old worker and its old code | serve the kill-switch worker at that address for good |
 | Reset page rebuilt, minified, redirected or answered by the SPA fallback | Econumo's check fails and the app is stored without `offline`: no reset | serve `assets/econumo-reset.html` as is, 200, `no-store` |
 | API answers stored in the worker's cache | the user's data stays in the browser's caches | cache the app's code only; what to show offline goes into `frame.save` |
-| Deploying without raising the build number (or only in one of its two places) | browsers keep the old build (or never install the new one) | raise it in `sw.js` and `index.html` together |
+| Deploying without raising the build number (or not in all three places) | browsers keep the old build (or never install the new one) | the directory, `index.html` and `sw.js` together |
+| The same file address in every build | a worker installing during a deploy stores a mix of two builds | a directory or a hashed name per build |
+| A failed sign-in or request that only shows an error | the app stays broken until the user reloads Econumo | a Try again control that starts the session again; no automatic retry loop |
 | Refreshing tokens on `online: true` instead of `authorize()` | the API works but Econumo ignores every `save` | a new code after every drop |
 | `save(null)` on any failed request | a network error wipes the offline copy | only on a confirmed loss: 401 after a renewal, 403, a record gone |
 | Following `navigator.onLine` | the app calls an API that Econumo already knows is unreachable | `init.online` and the `online` message |

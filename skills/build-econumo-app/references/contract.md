@@ -543,8 +543,8 @@ user turns Status text or notifications back on.
   permission) and, while it is on, Alerts, Badge and Status text. Every switch saves at once.
   Switching a permission there restarts the frame when the popup closes (section 4).
   For an app with `offline: true` the popup also has Reset app (online only), which clears the
-  app's code in this browser through its reset page, deletes its saved data and, over the app,
-  opens it again once the popup is closed (`service-worker.md`).
+  app's code in this browser through its reset page and, over the app, opens it again once the
+  popup is closed (`service-worker.md`).
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
   Settings > Apps. The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
@@ -609,12 +609,10 @@ reads inside it. It lives in the user's browser, one string per app.
 - `init.saved` is `{data, savedAt}` (`savedAt` RFC 3339 UTC) when a usable string exists and the
   app is `offline: true`, else `null`. It is absent when the shell is older and takes no `save`:
   `frame.save` then returns `false` and posts nothing.
-- `null` does not say why. Usually nothing is stored yet and the app may save; a frame whose
-  stored string Econumo withheld from it never saves, and nothing tells the app so.
+- `null` does not say why: usually nothing is stored yet. Start from the server's data.
 - `init.online` is `false` when the shell could not reach its server before opening the app. The
-  shell goes offline on a missing answer, on HTTP 502, 503 or 504, and on a 2xx that is not its
-  app list, so `navigator.onLine` may say otherwise: follow `init.online` and the `online`
-  message only.
+  browser can have a network while Econumo's server does not answer, so follow `init.online` and
+  the `online` message, not `navigator.onLine`.
 - A document that reloads inside its frame gets `init` again, with its saved string.
 
 **Saving it**
@@ -625,22 +623,30 @@ reads inside it. It lives in the user's browser, one string per app.
   overwrites while it cannot have fresh data. At most one string a second per app; the last wins.
 - A token refresh delivers no code: after `online: true` call `authorize()` even when the old
   tokens still work, or nothing is saved again.
-- `frame.save(null)` deletes it. It is accepted from any frame that got a code, online or
-  offline, at once and never coalesced.
+- `frame.save(null)` deletes it. It is accepted from any frame that got a code, at once
+  and never coalesced.
 - `false` for a string that is too large leaves the previous string in place: save less, or
   `null`, rather than keep an outdated one.
 
 **When Econumo erases it.** The app deletes it with `save(null)`; Econumo also erases it on its
-own: sign-out, another user, uninstall, a permission or grant lost, the app turned off. Reset app
-and the user's Clear the cache and reload delete it too, and a build that broke (no `ready` in
-time, `failed`) is not given its string again until a newer save. The saved strings of all apps
+own: sign-out, another user, uninstall, a permission or grant lost, the app turned off. The saved strings of all apps
 together are kept up to 10 MB; the least recently saved goes first. So treat it as a copy that
 can be gone at any open, never as the only place something is stored.
 
 **Opening offline** needs the app confirmed by the server in the last 7 days and the data saved
-in the last 30; otherwise Econumo shows its own offline notice instead of the app. Above the
-frame Econumo shows "Offline. Saved 5 minutes ago. You can read but not change anything.", so
-the app need not say it again.
+in the last 30; otherwise the app does not open until Econumo reaches its server again.
+
+**Current shell, not contract.** Seen in Econumo at commit 59697859f (its internals, not
+`docs/apps.md`), useful for understanding a test, and free to change: an app must work without
+any of it.
+
+- What counts as offline: no answer, HTTP 502, 503 or 504, or a 2xx that is not the app list.
+- Above a frame opened offline Econumo shows a line that says so and when the data was saved.
+- Reset app and the user's Clear the cache and reload also delete the saved string. After a build
+  that broke (no `ready` in time, `failed`) the string is withheld until a newer save.
+- A frame whose stored string was withheld from it never saves one, and neither does a frame that
+  sent `save(null)`: saving starts again when the app is next opened. Nothing tells the app.
+- `save(null)` is accepted offline too, from a frame that got a code earlier.
 
 **Rules**
 

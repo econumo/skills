@@ -52,9 +52,8 @@ origin, deletes every Cache Storage cache of the origin, checks that none is lef
 
 - Every worker and every cache of the origin goes, not only the app's build. Keep nothing in
   Cache Storage that must survive a reset.
-- The app's cookies, `localStorage` and IndexedDB are not touched. The string the app saved in
-  Econumo (`contract.md` section 16) is deleted by Reset app and by Clear the cache and reload, and
-  withheld from the app after a build that broke.
+- The app's cookies, `localStorage` and IndexedDB are not touched. Do not count on
+  the string the app saved in Econumo surviving a reset (`contract.md` section 16).
 - A reset never runs the app's code and never waits for it: that code may be what is broken.
 - The answer counts only from that frame, that origin and that id, within 10 seconds.
 
@@ -131,10 +130,18 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   exists.
 - **Name the build.** The worker needs its build's number or hash, its complete file list, and a
   way to see which build the server answers with. A build tool or the server can fill them in. The
-  starter has no build step: `BUILD` and `FILES` stand at the top of `sw.js`, `index.html` repeats
-  the number in `<meta name="build">`, and the worker refuses a page with another number. Raise
-  both on every deploy that changes a file; a forgotten file is missing offline, and a forgotten
-  number keeps the old build in every browser. Upload the worker script last.
+  starter has no build step: `BUILD` and `FILES` stand at the top of `sw.js`.
+- **Give each build's files their own addresses**, by a hash in the name (what build tools do) or a
+  directory per build. The starter uses `/app/build-1/`, `/app/build-2/` and so on. With one address
+  for all builds, a worker that installs in the middle of a deploy can store the new script under
+  the old build's name. With its own addresses it gets this build's file or a 404, which stops the
+  install. The page's address stays the same, so the worker checks that the page loads its own
+  build's directory.
+- **Deploy in the starter's layout:** upload the new `build-N/` directory first, then
+  `index.html`, then `sw.js`. No order can mix two builds, but this one keeps the app working
+  throughout: a page uploaded before its directory asks for scripts that are not there yet, and a
+  worker script uploaded before the rest fails to install until the next check. Leave the previous
+  directory on the server for frames still open, and never change a file in a deployed directory.
 - **The page is a file that answers directly.** The worker precaches the page with a real request
   (`/app/index.html` in the starter) and answers every navigation from that entry. A host that
   redirects that address (`/app/index.html` to `/app/`) breaks it, because a browser refuses a
@@ -155,8 +162,13 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   reset a worker that survives in a frame still running therefore cannot bring the broken build
   back. What it fetches on a miss it does not store: only the install and the self-check write,
   and only the build's own list.
+- **The previous build's cache is for its own files only.** A file of the current build that is
+  missing from its cache comes from the network, never from another build's cache.
 - **Updates.** Register with `updateViaCache: 'none'` and call `update()` on every online open.
-  Serve the worker script with `Cache-Control: no-cache`.
+  Serve the worker script with `Cache-Control: no-cache`. In Chromium a new worker, installed and
+  cached, sometimes stays "waiting" until the app is next opened although it called
+  `skipWaiting()`; the old build and its caches stay until then, so do not count on the switch
+  happening while the app is open.
 - **Self-check on every online open.** After `register()` resolves, the page posts a message of its own
   to the registration's active worker, if there is one (this message is between your page and
   your worker, not part of Econumo's protocol). A worker whose current build is missing from its

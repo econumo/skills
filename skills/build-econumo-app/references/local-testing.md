@@ -17,8 +17,10 @@ second one served by the worker; the saved list; the offline pass of section 5 w
 server and Econumo both stopped, at a deep path, with no request from the app; the same frame
 going back online with one new code and saving again; a connection dropped with the app open, and
 in the middle of a session start; the self-check refilling a missing file; a new build, with the
-previous one kept and older ones deleted; a build with a missing file, and one whose page has
-another number, never installed; a file only the previous build has; one token refresh on a 401, then `save(null)`
+previous one kept and older ones deleted; a build with a missing file never installed; deploys
+seen half way, which never stored a mix of two builds; a lost file of the current build fetched
+from the server, and a file only the previous build has served from its cache; a failed sign-in
+and a failed request, then Try again, and the next `online: true`; a list too large to save; one token refresh on a 401, then `save(null)`
 because the 401 stayed (the 401 simulated); the reset pass of section 5; a cached build whose first render throws, posting
 `failed`, cleared by Econumo and opened again; the kill switch; the page in a tab of its own. Not
 run: Safari, Firefox and phones, the 7-day, 30-day and 10 MB limits, the erase on sign-out, user
@@ -205,8 +207,8 @@ frame fails with a CORS error right after registering, wait a minute.
        activated and Cache Storage holds every file of the build.
     2. Go offline: stop the app's server and Econumo, or use the browser's offline switch (the
        tools' own switch may not cover requests a service worker makes, so stopping the servers
-       is the stronger check). Reload Econumo. After about 4 seconds it opens the app under the
-       line "Offline. Saved ... ago", at the same `?p=` path.
+       is the stronger check). Reload Econumo. After about 4 seconds it opens the app at
+       the same `?p=` path (the current version says above it when the data was saved).
     3. The app shows what it last saved, everything that writes is disabled, and the network panel
        has no request from the app to Econumo.
     4. Start the servers again. Within a minute the same frame goes on without a reload, shows
@@ -238,10 +240,11 @@ frame fails with a CORS error right after registering, wait a minute.
 | Frame shows Econumo's error after 20 s, before 10 s passed since the last load | the page reloads itself again and again before its first `ready`; the first `ready` is due 20 s after the frame was created, however often it reloads |
 | No Reset app in the settings popup | the manifest has no `offline: true`, or Econumo's check of `/.well-known/econumo-reset.html` failed (not 200, a redirect, not HTML, no `Econumo app reset` title, over 64 KB) and the app was stored without it; fix the page and run `app:update <id> --refresh` |
 | "Could not reset the app" | the connection dropped, or the reset page did not answer `ok: true` within 10 s: not framable (`frame-ancestors`), its inline script blocked by the app's `Content-Security-Policy`, changed by a build step, controlled by a worker whose scope includes `/.well-known/`, or a worker registered again meanwhile |
-| A change to the app does not show | the worker serves the cached build: raise the build number in `sw.js` and `index.html`, or turn on "Bypass for network" in the developer tools |
-| The worker never installs | a file of `FILES` is not answered with a direct 200, or the number in `index.html`'s `<meta name="build">` is not `BUILD` in `sw.js` |
-| Offline, Econumo shows its own notice instead of the app | nothing saved yet (the app must have been opened online and have called `save` after a code), the manifest stored without `offline: true`, the app not confirmed for 7 days or the data not saved for 30, or the last open broke |
-| `init.saved` stays `null` after `save` returned `true` | `true` means posted, not stored: no code since the last connection drop (call `authorize()`), another tab's frame of the app is the one that may save, or the stored string was withheld from this frame |
+| A change to the app does not show | the worker serves the cached build: raise the build number in the directory's name, `index.html` and `sw.js`, or turn on "Bypass for network" in the developer tools |
+| A new build is cached but the worker stays "waiting" | seen in Chromium now and then; open the app once more |
+| The worker never installs | a file of `FILES` is not answered with a direct 200, or `index.html` does not load the directory of `BUILD` in `sw.js` |
+| Offline, Econumo shows its own notice instead of the app | nothing saved yet (the app must have been opened online and have called `save` after a code), the manifest stored without `offline: true`, the app not confirmed for 7 days or the data not saved for 30, or, in the current version, the last open broke |
+| `init.saved` stays `null` after `save` returned `true` | `true` means posted, not stored: no code since the last connection drop (call `authorize()`), another tab's frame of the app is the one that may save, or, in the current version, this frame was refused the stored string or has sent `save(null)` |
 | `init` never resolves | `trustedIssuers` does not equal `ECONUMO_URL` exactly (scheme, host, port) |
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
