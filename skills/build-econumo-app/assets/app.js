@@ -49,7 +49,7 @@ function renew() {
   if (renewing === null) {
     const stale = tokens
     const { signal } = connection
-    renewing = (async () => {
+    const run = (async () => {
       if (stale !== null) {
         try {
           tokens = withExpiry(await refreshTokens(stale, { clientId: info.clientId, fetch: fetchWhile(signal) }))
@@ -61,8 +61,12 @@ function renew() {
       signal.throwIfAborted()
       await signIn(signal)
     })().finally(() => {
-      renewing = null
+      // A new connection may have started its own renewal meanwhile.
+      if (renewing === run) {
+        renewing = null
+      }
     })
+    renewing = run
   }
   return renewing
 }
@@ -119,8 +123,9 @@ function render(path) {
   view.textContent = `Page ${path}`
 }
 
-function setStatus(text) {
+function setStatus(text, { retry = false } = {}) {
   document.querySelector('#status').textContent = text
+  document.querySelector('#retry').hidden = !retry
 }
 
 function showAccounts(accounts) {
@@ -156,9 +161,12 @@ async function maintainWorker() {
 }
 
 // One session start: sign in (the first api() call has no tokens), fetch,
-// replace what is shown and saved.
+// replace what is shown and saved. A failure while online offers Try again and
+// never repeats by itself: each sign-in costs a code and every request is in
+// the user's activity log.
 async function load() {
   const { signal } = connection
+  setStatus('Connecting...')
   try {
     const me = await api('GET', '/api/v1/user/get-user-data')
     // The identity is data.user.id from this answer, never init.userId.
@@ -167,7 +175,10 @@ async function load() {
     const accounts = items.map((a) => ({ name: a.name, balance: a.balance, currency: a.currency.code }))
     showAccounts(accounts)
     // Only what the server just answered, and never a token, code or verifier.
-    frame.save(JSON.stringify({ schema: SAVED_SCHEMA, accounts }))
+    // A list too large to save must not leave an outdated one behind.
+    if (!frame.save(JSON.stringify({ schema: SAVED_SCHEMA, accounts }))) {
+      frame.save(null)
+    }
     // Shown only while the user allows notifications with Status text on: the
     // manifest lists notifications for this line, though the starter sends none.
     await frame.setLauncherText(tokens, `${accounts.length} accounts`)
@@ -183,7 +194,11 @@ async function load() {
       showAccounts([])
     }
     // not_approved: the shell is showing its approval screen; nothing to do.
-    setStatus(err.message === 'not_approved' ? '' : `Error: ${err.message}`)
+    if (err.message === 'not_approved') {
+      setStatus('')
+    } else {
+      setStatus(`Error: ${err.message}`, { retry: true })
+    }
   }
 }
 
@@ -192,12 +207,12 @@ function setOnline(value) {
   online = value
   connection.abort()
   tokens = null
+  renewing = null
   if (!online) {
     setStatus('Offline')
     return
   }
   connection = new AbortController()
-  setStatus('Connecting...')
   maintainWorker().catch(() => {})
   void load()
 }
@@ -232,6 +247,8 @@ function start() {
     render(path)
     frame.route(path)
   })
+
+  document.querySelector('#retry').addEventListener('click', () => void load())
 
   // Online too: the saved list shows at once, until the fresh one replaces it.
   const saved = readSaved(info.saved)

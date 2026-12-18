@@ -56,7 +56,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return None
 
     def end_headers(self):
-        worker = urlsplit(self.path).path == "/app/sw.js"
+        # A request line that cannot be parsed is answered before there is a path.
+        worker = urlsplit(getattr(self, "path", "")).path == "/app/sw.js"
         self.send_header("Content-Security-Policy", f"frame-ancestors {econumo}")
         self.send_header("Cache-Control", "no-cache" if worker else "no-store")
         super().end_headers()

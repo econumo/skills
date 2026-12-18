@@ -2,19 +2,21 @@
 // app's own files only, never an API answer or anything else about the user.
 // The rules it follows: the skill's references/service-worker.md, sections 5 and 8.
 
-// Raise BUILD on every deploy that changes any file below, here and in index.html's
-// <meta name="build">, and never reuse or lower a number (a rollback gets a new one too).
+// Every build lives in a directory of its own, /app/build-<BUILD>/, and index.html loads its
+// scripts from there. A deploy that changes any file raises BUILD, renames the directory and
+// changes the address in index.html. Never reuse or lower a number (a rollback gets a new one
+// too), and never change a file in a directory already deployed.
 const BUILD = 1
 // The kill switch: deploy with true and the worker removes every cache and itself. Keep serving
 // this address for good: a browser keeps a worker whose script answers 404.
 const REMOVED = false
 
 const PAGE = '/app/index.html'
-// Every other file of the build. A file missing here is missing offline.
-const FILES = ['/app/app.js', '/app/econumo-app.js']
-
 const PREFIX = 'build-'
 const CACHE = PREFIX + BUILD
+const DIR = `/app/${CACHE}/`
+// Every other file of the build. A file missing here is missing offline.
+const FILES = ['app.js', 'econumo-app.js'].map((name) => DIR + name)
 
 async function download(path) {
   const res = await fetch(path, { cache: 'reload' })
@@ -29,19 +31,17 @@ async function download(path) {
   return copy
 }
 
-// Stores the complete build, or nothing.
+// Stores the complete build, or nothing. The files cannot be another build's: their addresses name
+// this one. The page's address does not, and the server may hold an older or a newer page than
+// this script, so the page must load this build's directory.
 async function fill() {
-  const files = await Promise.all(FILES.map(download))
-  // The server may have moved on since it sent this script. The page names its build and is asked
-  // for last, so when it is still this build, the files before it were too.
-  const page = await download(PAGE)
-  if (!(await page.clone().text()).includes(`<meta name="build" content="${BUILD}">`)) {
-    throw new Error(`${PAGE} is not build ${BUILD}`)
+  const [page, ...files] = await Promise.all([PAGE, ...FILES].map(download))
+  if (!(await page.clone().text()).includes(`"${DIR}app.js"`)) {
+    throw new Error(`${PAGE} does not load ${DIR}app.js`)
   }
   const cache = await caches.open(CACHE)
   try {
-    await Promise.all(files.map((res, i) => cache.put(FILES[i], res)))
-    await cache.put(PAGE, page)
+    await Promise.all([cache.put(PAGE, page), ...files.map((res, i) => cache.put(FILES[i], res))])
   } catch (err) {
     await caches.delete(CACHE)
     throw err
@@ -95,6 +95,10 @@ async function asset(request) {
   const own = await cached(request, CACHE)
   if (own !== undefined) {
     return own
+  }
+  // This build's own file, lost from its cache: only the server has the right one.
+  if (FILES.includes(new URL(request.url).pathname)) {
+    return fetch(request)
   }
   const [previous] = await olderBuilds().catch(() => [])
   const older = previous === undefined ? undefined : await cached(request, PREFIX + previous)
