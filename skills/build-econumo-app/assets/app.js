@@ -195,15 +195,17 @@ async function load() {
     // manifest lists notifications for this line, though the starter sends none.
     await frame.setLauncherText(tokens, `${accounts.length} accounts`)
   } catch (err) {
+    // api() renewed once already, so the server confirmed that this data is no
+    // longer the user's to see: withdraw what was saved and shown, also when the
+    // connection dropped right after. A newer connection gets its own answer,
+    // which this late one must not undo.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403) && signal === connection.signal) {
+      frame.save(null)
+      showAccounts([])
+    }
     // The connection dropped: the next online message starts over.
     if (signal.aborted) {
       return
-    }
-    // api() renewed once already, so the server confirmed that this data is no
-    // longer the user's to see: withdraw what was saved and shown.
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-      frame.save(null)
-      showAccounts([])
     }
     // not_approved: the shell is showing its approval screen; nothing to do.
     if (err.message === 'not_approved') {

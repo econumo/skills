@@ -37,18 +37,22 @@ async function download(path) {
 // The caller opens the cache before anything is downloaded: when a reset deletes it meanwhile, the
 // files go into the deleted cache and nothing comes back.
 async function fill(cache) {
+  const [page, ...files] = await Promise.all([PAGE, ...FILES].map(download))
+  if (!(await page.clone().text()).includes(`"${DIR}app.js"`)) {
+    throw new Error(`${PAGE} does not load ${DIR}app.js`)
+  }
+  await Promise.all(files.map((res, i) => cache.put(FILES[i], res)))
+  // Last: a cache with the page is a complete build (previousBuild()).
+  await cache.put(PAGE, page)
+}
+
+async function install() {
+  const cache = await caches.open(CACHE)
   const wasEmpty = (await cache.keys()).length === 0
   try {
-    const [page, ...files] = await Promise.all([PAGE, ...FILES].map(download))
-    if (!(await page.clone().text()).includes(`"${DIR}app.js"`)) {
-      throw new Error(`${PAGE} does not load ${DIR}app.js`)
-    }
-    await Promise.all(files.map((res, i) => cache.put(FILES[i], res)))
-    // Last: a cache with the page is a complete build (previousBuild()).
-    await cache.put(PAGE, page)
+    await fill(cache)
   } catch (err) {
-    // Only what this run left: a failed refill keeps the good files that were there, and a cache
-    // that has the page by now was filled by another run.
+    // Only what this install left: an active worker of the same build may be using the cache.
     if (wasEmpty && (await cached(PAGE, CACHE)) === undefined) {
       await caches.delete(CACHE)
     }
@@ -91,16 +95,23 @@ async function removeOldBuilds() {
 }
 
 // After a reset the browser may hand a reopened app this worker back, without its cache and
-// without installing it again, so the page asks on every online open.
+// without installing it again, so the page asks on every online open. Several tabs can ask at once:
+// one check runs at a time, and the next finds the cache whole, or tries again after a failure. A
+// failed one deletes nothing, because the next may already hold the same cache.
+let lastCheck = Promise.resolve()
 async function checkBuild() {
-  // First of all, so that a reset from here on deletes this cache for good (fill()).
+  // Before the wait, so that a reset from here on deletes this cache for good (fill()).
   const cache = await caches.open(CACHE)
-  for (const path of [PAGE, ...FILES]) {
-    if ((await cache.match(path, { ignoreVary: true })) === undefined) {
-      await fill(cache)
-      return
+  const check = lastCheck.then(async () => {
+    for (const path of [PAGE, ...FILES]) {
+      if ((await cache.match(path, { ignoreVary: true })) === undefined) {
+        await fill(cache)
+        return
+      }
     }
-  }
+  })
+  lastCheck = check.catch(() => {})
+  await check
 }
 
 async function removeAll() {
@@ -132,7 +143,7 @@ async function asset(request) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     if (!REMOVED) {
-      await fill(await caches.open(CACHE))
+      await install()
     }
     await self.skipWaiting()
   })())

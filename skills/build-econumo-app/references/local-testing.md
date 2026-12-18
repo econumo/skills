@@ -20,11 +20,13 @@ in the middle of a session start; the self-check refilling a missing file; a new
 previous one kept and older ones deleted; a build with a missing file never installed; deploys
 seen half way, which never stored a mix of two builds; a lost file of the current build fetched
 from the server, and a file only the previous build has served from its cache; a self-check answered
-with a 203 or a 500, which stored nothing and kept the good files; a failed sign-in
+with a 203 or a 500, which stored nothing and kept the good files; two tabs asking for the
+self-check at once; a failed sign-in
 and a failed request, then Try again, and the next `online: true`; a list too large to save; a
 saved account deleted, seen on the next open, after a drop, and by a second tab; a launcher call
 held over a drop, which did not land; one token refresh on a 401, then `save(null)`
-because the 401 stayed (the 401 simulated); the reset pass of section 5, also while a self-check
+because the 401 stayed (the 401 simulated); a simulated 403 cut off by a drop, which still
+withdrew the saved string; the reset pass of section 5, also while a self-check
 was downloading with a second tab open, and with the app on `127.0.0.1` and Econumo on `localhost`
 (storage partitioning on); a cached build whose first render throws, posting
 `failed`, cleared by Econumo and opened again; the kill switch; the page in a tab of its own. Not

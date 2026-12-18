@@ -165,8 +165,10 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   cache first and store the files through that one object. A reset that deletes the cache while
   they download then wins: the files go into the deleted cache. Opened after the downloads, the
   cache would come back. Opening first can leave an empty or partial cache, so:
-  - a failed install deletes the cache it created, and a failed self-check keeps the good files
-    that were already there;
+  - a failed install deletes the cache it created; a failed self-check deletes nothing, since the
+    good files are still of use and another tab's check may hold the same cache;
+  - several tabs can ask for the check at once, so run one at a time: the next one finds the
+    cache whole, or tries again after a failure;
   - the page is stored last, and only a cache that holds the page counts as the previous build. A
     browser closed in the middle of an install cleans up nothing.
 - **Leave the rest alone.** The worker does not answer requests for the app's own API
@@ -213,8 +215,10 @@ The registration, as in the starter (the scope and file names are yours). Call i
 ```js
 if ('serviceWorker' in navigator) {
   const reg = await navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' })
-  reg.active?.postMessage({ type: 'check-build' })
-  reg.update().catch(() => {})
+  if (online) { // the last value Econumo sent: the connection can drop while register() runs
+    reg.active?.postMessage({ type: 'check-build' })
+    reg.update().catch(() => {})
+  }
 }
 ```
 

@@ -656,6 +656,8 @@ any of it.
   confirmed loss of access to something saved: a 401 after a renewal, a 403, a deleted or
   unshared record. A network error confirms nothing. For a record, send `null` before the new
   string: a string from a frame that is not the saving one is ignored and the old one would stay.
+  A denial counts also when the connection drops right after it, but not once a newer connection
+  has started: that one gets its own answer.
 - Never save a token, code or verifier.
 - Put a schema number inside the string and ignore a string with another number.
 - Parts fetched at different times carry their own time; drop a part older than 30 days. Saving
