@@ -99,13 +99,14 @@ and the reset page `no-store`.
 The worker serves the cached build, so list every new file in `FILES` in `sw.js`, and with every
 deploy raise the build number in three places: the directory's name, `BUILD` in `sw.js` and the
 script's address in `index.html`. Upload the directory first, then `index.html`, then `sw.js`
-(`service-worker.md` section 5 says why). While you develop, turn on "Bypass for network" in the browser's developer tools (Application > Service
-workers) instead.
+(`service-worker.md` section 5 says why). While you develop, turn on "Bypass for network" in the
+browser's developer tools (Application > Service workers) instead.
 
-For an app without offline use, remove `sw.js`, the reset page, `offline`
-from the manifest and, in `app.js`, `maintainWorker()`, `readSaved()` and the `frame.save` calls.
-Keep the handling of `online`: the connection can drop in any app. If the app already shipped
-with the worker, do not just remove it (step 9, the kill switch).
+For an app without offline use, remove `sw.js`, the reset page, `offline` from the manifest and,
+in `app.js`, `maintainWorker()`, `readSaved()` and the `frame.save` calls. Keep the build
+directory, raise its number in its name and in `index.html` only, and drop the comment there that
+names `sw.js`. Keep the handling of `online`: the connection can drop in any app. If the app
+already shipped with the worker, do not just remove it (step 9, the kill switch).
 
 A framework app (React, Svelte, a server-rendered app) follows the same contract; keep the
 reference client as the only handshake code.
@@ -344,6 +345,10 @@ the app and which only by reading the code.
       (`cmp` with `assets/econumo-reset.html`); the worker script's address never removed (kill
       switch); nothing about the user in a cache (no API answer stored); a missing script
       answers 404, never HTML. No worker: no `offline`.
+- [ ] Every deploy (with a worker) raises the build number in all three places: the directory's
+      name, `index.html` and `BUILD` in `sw.js` (with a build tool: hashed names and a new file
+      list). Nothing reports a forgotten one: without `index.html` or `BUILD`, users keep the old
+      build; without the directory, the app is broken for users who have no cached build.
 - [ ] Saved data (if any), per `contract.md` section 16: no token, code or verifier in `save`; a
       schema number, another one ignored; only confirmed data saved; `save(null)` on a confirmed
       loss and not on a network error.

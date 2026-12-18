@@ -629,9 +629,9 @@ reads inside it. It lives in the user's browser, one string per app.
   `null`, rather than keep an outdated one.
 
 **When Econumo erases it.** The app deletes it with `save(null)`; Econumo also erases it on its
-own: sign-out, another user, uninstall, a permission or grant lost, the app turned off. The saved strings of all apps
-together are kept up to 10 MB; the least recently saved goes first. So treat it as a copy that
-can be gone at any open, never as the only place something is stored.
+own: sign-out, another user, uninstall, a permission or grant lost, the app turned off. The saved
+strings of all apps together are kept up to 10 MB; the least recently saved goes first. So treat
+it as a copy that can be gone at any open, never as the only place something is stored.
 
 **Opening offline** needs the app confirmed by the server in the last 7 days and the data saved
 in the last 30; otherwise the app does not open until Econumo reaches its server again.

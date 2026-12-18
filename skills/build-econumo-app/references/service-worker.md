@@ -142,6 +142,10 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   throughout: a page uploaded before its directory asks for scripts that are not there yet, and a
   worker script uploaded before the rest fails to install until the next check. Leave the previous
   directory on the server for frames still open, and never change a file in a deployed directory.
+- **The number only goes up.** A rollback is a new deploy: the old files under a new, higher
+  number, never a lower or reused one. The worker takes the highest number below its own for the
+  previous build, so a lower number makes it keep the wrong cache and delete the one open frames
+  use, and nothing reports it.
 - **The page is a file that answers directly.** The worker precaches the page with a real request
   (`/app/index.html` in the starter) and answers every navigation from that entry. A host that
   redirects that address (`/app/index.html` to `/app/`) breaks it, because a browser refuses a
@@ -165,10 +169,10 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
 - **The previous build's cache is for its own files only.** A file of the current build that is
   missing from its cache comes from the network, never from another build's cache.
 - **Updates.** Register with `updateViaCache: 'none'` and call `update()` on every online open.
-  Serve the worker script with `Cache-Control: no-cache`. In Chromium a new worker, installed and
-  cached, sometimes stays "waiting" until the app is next opened although it called
-  `skipWaiting()`; the old build and its caches stay until then, so do not count on the switch
-  happening while the app is open.
+  Serve the worker script with `Cache-Control: no-cache`. In automated runs of
+  Chromium a new worker, installed and cached, sometimes stayed "waiting" until the app was next
+  opened although it called `skipWaiting()` (the cause is not known); the old build and its caches
+  stay until then, so do not count on the switch happening while the app is open.
 - **Self-check on every online open.** After `register()` resolves, the page posts a message of its own
   to the registration's active worker, if there is one (this message is between your page and
   your worker, not part of Econumo's protocol). A worker whose current build is missing from its
@@ -317,6 +321,12 @@ that removes it: serve the kill-switch worker there for good.
 - [ ] Complete builds, current and previous kept, caches read by name, a miss answered by the
       network and not stored, `update()` and the self-check message on every online open and
       neither offline, the script served `no-cache`.
+- [ ] Each build's files have their own addresses, and every deploy, a rollback included, raises
+      the number in all three places: the directory's name, `index.html` and `BUILD` in `sw.js`.
+      Forgotten in `index.html`: the new build is refused and the old one stays. In `BUILD`: users
+      with a cached build keep it, the others get the new one without offline use. In the
+      directory's name: the page's scripts answer 404, so the app is broken for users without a
+      cached build. The worker reports none of these in the app.
 - [ ] A missing script under the app's path answers 404, never the app's HTML.
 - [ ] Nothing about the user in a cache: no API answer stored.
 - [ ] `failed` only while the build starts (load, first render, a build the server refuses),
