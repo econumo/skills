@@ -16,8 +16,8 @@ the doc wins.
   manifest is a permission change: every user approves the app again.
 - The user granted it. `notifications` is optional: it starts switched on on the approval
   screen, and the user can switch it on or off at any time in the app's
-  settings popup in Econumo, without a new approval. The operator can grant it for every user
-  with `app:preinstall <id> --notifications`.
+  settings popup in Econumo, without a new approval. The operator can grant it when
+  installing the app for users with `app:install <id> --notifications`.
 - Check `init.permissions` before offering anything that depends on it. Econumo restarts the
   frame whenever the set of granted permissions changes, so a new `init` carries the new list.
 - The grant is read on every request, not stored in the token: when the user switches
