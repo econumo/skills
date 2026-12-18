@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The same number as BUILD in sw.js: the worker stores this page only under its own build. -->
+<meta name="build" content="1">
 <title>Example app</title>
 <style>
   :root { color-scheme: light; --bg: #fff; --fg: #1d1d1f; --muted: #666; }
@@ -10,13 +12,13 @@
   body { font: 15px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; background: var(--bg); color: var(--fg); }
   #view { color: var(--muted); }
 </style>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app/app.js"></script>
 </head>
 <body>
   <p id="status">Connecting...</p>
   <p id="view"></p>
   <p id="permissions"></p>
   <ul id="accounts"></ul>
-  <p><a href="/" data-route>Home</a> | <a href="/details" data-route>Details</a></p>
+  <p><a href="/app/" data-route>Home</a> | <a href="/app/details" data-route>Details</a></p>
 </body>
 </html>
