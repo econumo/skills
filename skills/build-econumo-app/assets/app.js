@@ -210,6 +210,9 @@ async function load() {
     // not_approved: the shell is showing its approval screen; nothing to do.
     if (err.message === 'not_approved') {
       setStatus('')
+    } else if (err.message === 'offline') {
+      // Not an error: online: true starts over.
+      setStatus('Offline')
     } else {
       setStatus(`Error: ${err.message}`, { retry: true })
     }
