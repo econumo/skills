@@ -7,8 +7,25 @@ Derived from the Econumo repository: `docs/apps.md` ("Installing", "Developing l
 `ECONUMO_APPS_USER_INSTALL`), `locales/en.json` (the approval screen's wording), and the repo
 `CLAUDE.md`.
 
-What was run with this setup on 2026-12-14 (an Econumo built from source, a throwaway SQLite
-database, the skill's starter served by `serve.py`, a headless browser; the user was created
+What was run with this setup, in two runs.
+
+On 2026-12-17, the starter as it is now (Econumo built from commit 59697859f, a throwaway SQLite
+database, `serve.py`, headless Chromium with a persistent profile, the app installed with
+`app:install <id> --notifications`): the headers and the fallback of `serve.py`, the manifest
+stored with `offline: true`; the first open (worker registered, the whole build cached) and the
+second one served by the worker; the saved list; the offline pass of section 5 with the app's
+server and Econumo both stopped, at a deep path, with no request from the app; the same frame
+going back online with one new code and saving again; a connection dropped with the app open, and
+in the middle of a session start; the self-check refilling a missing file; a new build, with the
+previous one kept and older ones deleted; a build with a missing file, and one whose page has
+another number, never installed; a file only the previous build has; one token refresh on a 401, then `save(null)`
+because the 401 stayed (the 401 simulated); the reset pass of section 5; a cached build whose first render throws, posting
+`failed`, cleared by Econumo and opened again; the kill switch; the page in a tab of its own. Not
+run: Safari, Firefox and phones, the 7-day, 30-day and 10 MB limits, the erase on sign-out, user
+change, uninstall and a lost grant, Clear the cache and reload, two tabs at once.
+
+On 2026-12-14, an earlier starter with no worker, at `/` (an Econumo built from source, a throwaway
+SQLite database, `serve.py`, a headless browser; the user was created
 with the CLI and signed in, its account and onboarding set up through the API): registering
 the app, the approval screen and Allow, the handshake, the code exchange, `get-user-data` and
 `get-account-list` from the frame, `init.permissions`, the launcher text in the sidebar, an
@@ -19,11 +36,10 @@ alone, `transaction/create-transaction` 401, `send-app-notification` 400
 `authserver.app_ai_not_approved`); and, with `notifications` added to the manifest and
 `app:update --refresh`, the approval screen again with the Optional row, then switching it off
 in the settings popup, the frame held while the popup was open and restarted with the new
-`init.permissions` after it closed. Not run: token refresh and the 401 renewal, theme and
-language switching, Back, opening the page in its own tab, a granted notification send or
+`init.permissions` after it closed. Not run in either: a refresh before expiry, theme and
+language switching, Back, a granted notification send or
 clear, old tokens after a refresh, the console and network leak scan, an app with `users` alone, `write` and `import`
-routes, any AI call (no provider configured), and anything of `service-worker.md` (a service
-worker, `offline: true`, the reset page, `failed`, Reset app, the automatic repair). If this disagrees with `docs/apps.md`
+routes, and any AI call (no provider configured). If this disagrees with `docs/apps.md`
 in the Econumo version you target, the doc wins.
 
 ## Contents
@@ -135,7 +151,7 @@ frame fails with a CORS error right after registering, wait a minute.
    the description, then under "Access" one row per permission the manifest lists ("Read your
    data" with what it covers, "Add and change transactions", "Import data", and "Send you
    notifications" / "Use AI with your data" marked Optional, each with a switch that starts
-   off). Switch on the optional ones you want to test and click Allow.
+   on). Switch off the optional ones you do not want to test and click Allow.
 3. The frame loads your page; it must say `ready` within 10 seconds (20 seconds in all before
    the first `ready`, however often the page reloads) or Econumo shows an error with Try again
    (an app with `offline: true` is first reset and opened once more).
@@ -172,7 +188,7 @@ frame fails with a CORS error right after registering, wait a minute.
   `authserver.app_ai_not_approved`; with no AI provider on the server, an app granted `ai` sees
   `init.ai.ask` and `init.ai.decisions` both false and gets `authserver.app_ai_unavailable`, and
   must stay usable.
-- Service worker (if the app has one, `service-worker.md`):
+- Service worker (if the app has one, `service-worker.md`; the starter has):
   - `curl -i <app origin>/.well-known/econumo-reset.html` answers 200 with no `Location`,
     `text/html`, `Cache-Control: no-store` and the `frame-ancestors` header, and
     `curl -s <app origin>/.well-known/econumo-reset.html | cmp - <skill>/assets/econumo-reset.html`
@@ -183,6 +199,29 @@ frame fails with a CORS error right after registering, wait a minute.
     the app: the frame goes away, Econumo says the app was reset, and after closing the popup
     the app opens again; the developer tools show no worker and no Cache Storage for the app's
     origin until the app registers its worker again.
+  - Offline pass:
+    1. Open the app twice. The first open registers the worker and stores the build; from the
+       second on the worker serves the page. Check in the developer tools that the worker is
+       activated and Cache Storage holds every file of the build.
+    2. Go offline: stop the app's server and Econumo, or use the browser's offline switch (the
+       tools' own switch may not cover requests a service worker makes, so stopping the servers
+       is the stronger check). Reload Econumo. After about 4 seconds it opens the app under the
+       line "Offline. Saved ... ago", at the same `?p=` path.
+    3. The app shows what it last saved, everything that writes is disabled, and the network panel
+       has no request from the app to Econumo.
+    4. Start the servers again. Within a minute the same frame goes on without a reload, shows
+       fresh data and saves it.
+    5. `curl -i -H 'Accept: text/html' <app origin>/app/missing.js` answers 404, while
+       `<app origin>/app/details` with the same header answers the page.
+  - Reset pass:
+    1. Close the app: leave it for another Econumo page, and close other tabs that show it.
+    2. Settings > Apps, open the app's settings, press Reset app.
+    3. Before opening the app again, check in the browser's application panel that no service
+       worker and no Cache Storage remain for the app's origin. The check must come first:
+       reopening the app registers the worker anew. Opening
+       `<app origin>/.well-known/econumo-reset.html` in a tab of its own gives you a page on that
+       origin that registers nothing.
+    4. Open the app: it loads from its server and stores the build again.
   - Make the first render throw (or serve a broken build): the app posts `failed`, Econumo
     resets it and opens it once more; a second failure shows the error with Try again.
 - The browser console has no CSP, CORS or `postMessage` errors, and nothing in the console,
@@ -199,6 +238,10 @@ frame fails with a CORS error right after registering, wait a minute.
 | Frame shows Econumo's error after 20 s, before 10 s passed since the last load | the page reloads itself again and again before its first `ready`; the first `ready` is due 20 s after the frame was created, however often it reloads |
 | No Reset app in the settings popup | the manifest has no `offline: true`, or Econumo's check of `/.well-known/econumo-reset.html` failed (not 200, a redirect, not HTML, no `Econumo app reset` title, over 64 KB) and the app was stored without it; fix the page and run `app:update <id> --refresh` |
 | "Could not reset the app" | the connection dropped, or the reset page did not answer `ok: true` within 10 s: not framable (`frame-ancestors`), its inline script blocked by the app's `Content-Security-Policy`, changed by a build step, controlled by a worker whose scope includes `/.well-known/`, or a worker registered again meanwhile |
+| A change to the app does not show | the worker serves the cached build: raise the build number in `sw.js` and `index.html`, or turn on "Bypass for network" in the developer tools |
+| The worker never installs | a file of `FILES` is not answered with a direct 200, or the number in `index.html`'s `<meta name="build">` is not `BUILD` in `sw.js` |
+| Offline, Econumo shows its own notice instead of the app | nothing saved yet (the app must have been opened online and have called `save` after a code), the manifest stored without `offline: true`, the app not confirmed for 7 days or the data not saved for 30, or the last open broke |
+| `init.saved` stays `null` after `save` returned `true` | `true` means posted, not stored: no code since the last connection drop (call `authorize()`), another tab's frame of the app is the one that may save, or the stored string was withheld from this frame |
 | `init` never resolves | `trustedIssuers` does not equal `ECONUMO_URL` exactly (scheme, host, port) |
 | `authorize` times out | the shell got no answer (rate limit, network) or the app sent `authorize` before `init` |
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |

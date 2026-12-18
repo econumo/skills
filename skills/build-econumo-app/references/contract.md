@@ -3,7 +3,7 @@
 Derived from the Econumo repository: `docs/apps.md` (the developer guide), the reference client
 `docs/apps/econumo-app.js` and the reset page `docs/apps/econumo-reset.html` (both copied
 unchanged to this skill's `assets/`),
-`docs/internals/embedded-apps.md` (permissions, app AI),
+`docs/internals/embedded-apps.md` (permissions, app AI, "Saved data and opening offline"),
 `docs/superpowers/specs/2026-11-29-embedded-apps-design.md` (Frontend rules, Hardening rules),
 `internal/model/app.go` (`ParseAppManifest`, `ValidAppPath`, limits),
 `internal/authserver/manifest_fetch.go` (manifest and logo fetch), `internal/authserver/token.go`
@@ -11,7 +11,7 @@ and `usecase.go` (token endpoint, lifetimes), `internal/authserver/oauthhttp/han
 `internal/web/middleware/{auth.go,middleware.go,appaccess.go}` (scope gate, CORS),
 `internal/web/httpx/{envelope.go,errors.go}` (response envelope), and
 `web/src/features/apps/{protocol.ts,frameController.ts,AppFrameHost.tsx}` (the shell's side).
-Checked on 2026-12-15. If this disagrees with `docs/apps.md` in the Econumo version you target,
+Checked on 2026-12-17 (Econumo commit 59697859f). If this disagrees with `docs/apps.md` in the Econumo version you target,
 the doc wins.
 
 Notifications are in `notifications.md`, AI in `ai.md`, a service worker and Econumo's reset of
@@ -35,6 +35,7 @@ the app's code in `service-worker.md`; the routes each permission reaches are in
 13. What Econumo records
 14. Limits
 15. Browser limits
+16. Saved data and opening offline
 
 ## 1. Prerequisites on the Econumo side
 
@@ -124,7 +125,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
-| `offline` | no | `true` or `false` (default `false`; `null` reads as absent, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code (`service-worker.md`). Not a permission: changing it needs no new approval. An app without a service worker leaves it out |
+| `offline` | no | `true` or `false` (default `false`; `null` reads as absent, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code (`service-worker.md`). It is also what lets the app save data and open offline (section 16). Not a permission: changing it needs no new approval. An app without a service worker leaves it out |
 
 - `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
   install, approval and `issue-app-code` answer 400 with `messageCode`
@@ -160,7 +161,8 @@ send `application/json` anyway). The logo, too, must answer `200`.
   `permissions` (a name added or removed, an optional one included) revokes the user's
   approval, its codes and every token issued under it at once; the user sees the approval
   screen the next time they open the app. A change of `page` keeps the approval but restarts
-  an open frame (section 4). A change of `offline` applies silently.
+  an open frame (section 4). A change of `offline` applies silently; switched off, it also
+  makes the app's saved data unusable (section 16).
 - **Reset page check**: whenever Econumo fetches a manifest that says `offline: true`, it also
   fetches `<origin>/.well-known/econumo-reset.html`. A definite miss (a status other than 200
   except 408, 429 or 5xx; a redirect; a type other than HTML; no `Econumo app reset` title;
@@ -196,7 +198,8 @@ in one step.
   off before allowing. The user can switch it on or off later in the app's settings popup without a new approval: the
   app's tokens keep working and the change applies to their next request. The shell restarts
   the frame whenever the set of granted permissions changes, so a new `init` carries the new
-  list (section 4).
+  list (section 4). A permission or grant that is lost takes the saved data with it
+  (section 16).
 - Ask for the fewest permissions that cover the routes the app calls (`allowed-routes.md`):
   the user sees every row, and a later addition makes every user approve again.
 
@@ -229,6 +232,8 @@ in one step.
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in another
   tab, the app lock, navigating away from the app, a change of the approval, a change of the
   app's origin or `page` path, or a change of the set of granted permissions.
+- A lost connection does not tear the frame down: it stays, gets `online: false`, and the same
+  document gets `online: true` when Econumo reaches its server again (section 16).
 - Permission changes and the settings popup: while the app's settings popup is open the
   granted set is held as it was when the popup opened, whoever changes it; a change counts
   when the popup closes, and only if the set then differs (switched on and back off restarts
@@ -254,12 +259,14 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans; see `ai.md`) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name), `permissions` (the names the user granted, as when the frame started), `ai` (`{ask, decisions}`, booleans; see `ai.md`), `online` (boolean, absent reads `true`), `saved` (`{data, savedAt}` or `null`; absent from an older shell; section 16) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
 | `route` | `path` | the user moved through Econumo's history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
 | `code` | `codeChallenge`, `code` | answer to `authorize`; `codeChallenge` echoes the request |
 | `code` | `codeChallenge`, `error: "not_approved"` | the user has not approved (or must approve again); the shell then removes the frame and shows its approval screen |
+| `code` | `codeChallenge`, `error: "offline"` | `authorize` was posted while `online` is false; answered at once, no code is minted |
+| `online` | `online` (boolean) | the shell's connection to the server changed after `init`. On `true`: authorize, fetch and replace what the app shows |
 
 Other refusals (rate limit, a network error) get no `code` reply at all: the app's attempt times
 out.
@@ -273,6 +280,7 @@ From the app to the shell:
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL as `?p=`; a new history entry, or a replacement with `replace: true`. The path follows the path rules. |
 | `navigate` | `to` | Econumo goes to exactly one of `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's sidebar entry, in this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
+| `save` | `data`: a string of at most 1,048,576 bytes of UTF-8, or `null` | replaces the app's saved data, or deletes it with `null` (section 16). Anything else is ignored. |
 | `failed` | none | the app cannot run: its code could not load or start, or its server answered that this build is too old. Only from a build that cannot start, never from an app already running: the shell removes the frame, and whatever the user had not saved is lost (a lazy chunk missing after a deploy is the app's own reload offer). An app with `offline: true` is repaired (`service-worker.md`); any other app gets the error notice with Try again. Only after `init`: before it the app does not know the shell's origin and may not post. |
 
 ## 6. The handshake
@@ -306,11 +314,10 @@ Because a script normally runs before its frame's `load` fires, an app that send
    already `complete`);
 2. re-sends `ready` once if no `init` arrived within 2 seconds;
 3. sends `authorize` only after it received `init`;
-4. retries `authorize` once, with a NEW verifier and challenge, if no `code` arrived within
-   5 seconds, and keeps the first attempt open (the shell ignores the retry while the first
-   request is still in flight, so the first attempt's code may be the answer);
-5. accepts a `code` whose `codeChallenge` is one of this call's two attempts and resolves with
-   that attempt's verifier; any other code, and any code after the call settled, is discarded.
+4. waits 20 seconds for the `code` and makes one attempt: the shell ignores a second
+   `authorize` while the first request is in flight, so a retry could only cost a code;
+5. accepts a `code` whose `codeChallenge` is the call's challenge and resolves with its
+   verifier; any other code, and any code after the call settled, is discarded.
 
 A client of your own that sends `ready` before its `load` must send at least one further message
 within 10 seconds after the `load`.
@@ -319,11 +326,15 @@ Reference client API (types in `assets/econumo-app.d.ts`):
 
 - `connectEconumoFrame({ trustedIssuers, shellOrigin?, fetch? })` returns `frame`.
 - `frame.init`: resolves with the `init` fields (`permissions` is `[]` and `ai` is
-  `{ask: false, decisions: false}` when the shell sent none). Rejects with `not_in_econumo` at once when the
+  `{ask: false, decisions: false}` when the shell sent none; `online` is `true` when an older
+  shell sent none, while `saved` then stays absent). Rejects with `not_in_econumo` at once when the
   page is not in a frame, and after 10 seconds without an acceptable `init`; show "Open this app
   inside Econumo" then.
 - `frame.authorize({ timeoutMs? })`: resolves with `{issuer, clientId, code, verifier,
-  redirectUri}`. Rejects with `not_approved` (the shell shows its approval screen), `timeout`,
+  redirectUri}`. Rejects with `not_approved` (the shell shows its approval screen), `timeout`
+  (no answer within 20 seconds), `offline` (the shell answered that it is offline, or
+  `online: false` arrived while the call waited: the shell forgets a code request in flight when
+  the connection drops, so call again after `online: true`),
   `pkce_unavailable` (no `crypto.subtle`: the page is not a secure context, for example Econumo
   framing the app over plain http on a non-loopback host), or `init`'s error. Concurrent calls
   share one promise; calling again later is safe; each request that reaches the server costs one
@@ -331,6 +342,9 @@ Reference client API (types in `assets/econumo-app.d.ts`):
 - `frame.route(path, { replace })`, `frame.navigate(to)`, `frame.launcher(text)`,
   `frame.failed()`: post the messages above. `failed()` called before `init` arrived is dropped,
   so load the app's code after `await frame.init`, or report the failure once `init` resolved.
+- `frame.save(data)`: posts `save` and returns whether it did. `false`, with nothing posted: the
+  shell sent no `saved` in `init` (it takes no `save`), or `data` is neither `null` nor a string
+  within 1,048,576 bytes of UTF-8. `true` means validated and posted, never stored (section 16).
 - `frame.setLauncherText(tokens, text)`: see section 11.
 - `frame.askAI(tokens, { system?, prompt, schema? })` and
   `frame.makeAIDecision(tokens, { state?, questions })`: see `ai.md`.
@@ -343,7 +357,8 @@ Reference client API (types in `assets/econumo-app.d.ts`):
   read only on a 429). A body that is not JSON counts as no body; a network error while
   reading the body rejects with that error, as a failed `fetch` does. None of them
   renews tokens: route them through the app's 401 handling.
-- `frame.on('route' | 'theme' | 'language', fn)`: returns an unsubscribe function.
+- `frame.on('route' | 'theme' | 'language' | 'online', fn)`: returns an unsubscribe function;
+  `online` passes a boolean.
 - `exchangeCode(auth, { clientSecret?, fetch? })` and `refreshTokens(tokens, { clientId,
   clientSecret?, fetch? })`: section 9. Both return the token answer plus `issuer`, and reject
   with the OAuth `error` code (or `http_<status>`) as the message and `error_description` as
@@ -527,8 +542,8 @@ user turns Status text or notifications back on.
   permission) and, while it is on, Alerts, Badge and Status text. Every switch saves at once.
   Switching a permission there restarts the frame when the popup closes (section 4).
   For an app with `offline: true` the popup also has Reset app (online only), which clears the
-  app's code in this browser through its reset page and, over the app, opens it again once the
-  popup is closed (`service-worker.md`).
+  app's code in this browser through its reset page, deletes its saved data and, over the app,
+  opens it again once the popup is closed (`service-worker.md`).
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
   Settings > Apps. The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
@@ -554,6 +569,7 @@ probe routes you are not allowed; users see it.
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
 | `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
 | Reset page | 64 KB; answers within 10 s |
+| Saved data | 1 MB per app (UTF-8), 10 MB in all; one string a second per app |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute |
@@ -579,3 +595,76 @@ calling an Econumo instance on a private or loopback address: the token exchange
 fail with a permission error and the user is not asked (the frame has no delegated
 permission). An app on a public address works with instances on public addresses. For an
 instance on a LAN, on a VPN or on localhost, serve the app from the same kind of network.
+
+## 16. Saved data and opening offline
+
+An app with `"offline": true` may ask Econumo to keep one string for it, so the app opens without
+a connection with what it last showed. Its code comes from its own service worker
+(`service-worker.md`), its data from that string. Econumo stores the string as it is and never
+reads inside it. It lives in the user's browser, one string per app.
+
+**Reading it**
+
+- `init.saved` is `{data, savedAt}` (`savedAt` RFC 3339 UTC) when a usable string exists and the
+  app is `offline: true`, else `null`. It is absent when the shell is older and takes no `save`:
+  `frame.save` then returns `false` and posts nothing.
+- `null` does not say why. Usually nothing is stored yet and the app may save; a frame whose
+  stored string Econumo withheld from it never saves, and nothing tells the app so.
+- `init.online` is `false` when the shell could not reach its server before opening the app. The
+  shell goes offline on a missing answer, on HTTP 502, 503 or 504, and on a 2xx that is not its
+  app list, so `navigator.onLine` may say otherwise: follow `init.online` and the `online`
+  message only.
+- A document that reloads inside its frame gets `init` again, with its saved string.
+
+**Saving it**
+
+- `frame.save(string)` replaces the whole string. The shell accepts one only from the app's one
+  saving frame (the first that may write; another tab's frame of the same app is ignored), only
+  while online, and only with a code delivered after the latest connection drop, so an app never
+  overwrites while it cannot have fresh data. At most one string a second per app; the last wins.
+- A token refresh delivers no code: after `online: true` call `authorize()` even when the old
+  tokens still work, or nothing is saved again.
+- `frame.save(null)` deletes it. It is accepted from any frame that got a code, online or
+  offline, at once and never coalesced.
+- `false` for a string that is too large leaves the previous string in place: save less, or
+  `null`, rather than keep an outdated one.
+
+**When Econumo erases it.** The app deletes it with `save(null)`; Econumo also erases it on its
+own: sign-out, another user, uninstall, a permission or grant lost, the app turned off. Reset app
+and the user's Clear the cache and reload delete it too, and a build that broke (no `ready` in
+time, `failed`) is not given its string again until a newer save. The saved strings of all apps
+together are kept up to 10 MB; the least recently saved goes first. So treat it as a copy that
+can be gone at any open, never as the only place something is stored.
+
+**Opening offline** needs the app confirmed by the server in the last 7 days and the data saved
+in the last 30; otherwise Econumo shows its own offline notice instead of the app. Above the
+frame Econumo shows "Offline. Saved 5 minutes ago. You can read but not change anything.", so
+the app need not say it again.
+
+**Rules**
+
+- Save only what the server confirmed, never an optimistic edit. Send `save(null)` at once on any
+  confirmed loss of access to something saved: a 401 after a renewal, a 403, a deleted or
+  unshared record. A network error confirms nothing.
+- Never save a token, code or verifier.
+- Put a schema number inside the string and ignore a string with another number.
+- Parts fetched at different times carry their own time; drop a part older than 30 days. Saving
+  again renews the whole string.
+- With `online: false`: render `saved`, disable every control that writes, make no API request
+  and no worker maintenance (no `register()`, `update()` or self-check; a missing asset may still
+  be fetched), and abandon a session start in progress. Queued writes wait for `online: true`.
+- On `online: true`: authorize, fetch, replace.
+- The page comes from the worker's cache first, so the app's own API must accept the previous
+  build, and the app sends an API version when it starts its session (`service-worker.md`
+  section 5).
+
+**Dials**
+
+| What | Value |
+|---|---|
+| A saved string | 1,048,576 bytes of UTF-8 (`save` refuses a larger one) |
+| Strings per second per app | 1 (last wins); `null` never coalesced |
+| All apps' strings together | 10 MB; the least recently saved goes first |
+| An offline open needs | the app confirmed by the server in the last 7 days and the data saved in the last 30 |
+| Wait for the server before opening offline | 4 s; each attempt 15 s; retries at 5, 10, 20, then every 60 s |
+| `authorize` wait for a code | 20 s, one attempt |
