@@ -528,7 +528,9 @@ user turns Status text or notifications back on.
   on reload; send the `launcher` message as well to change the current tab at once.
   `frame.setLauncherText(tokens, text)` does both (the message only once the server stored the
   text), and sends nothing (rejecting with `issuer_mismatch`) when the instance framing the app
-  now is not the tokens' issuer.
+  now is not the tokens' issuer. It uses the `fetch` given to `connectEconumoFrame`: give it one
+  that aborts when the connection drops, as the starter does, or a call from before the drop can
+  put its old text over a newer one.
 - Time-based text ("Dinner tonight") is the app's job to refresh; a server-backed app can push
   it from its server with its stored token.
 
@@ -652,7 +654,8 @@ any of it.
 
 - Save only what the server confirmed, never an optimistic edit. Send `save(null)` at once on any
   confirmed loss of access to something saved: a 401 after a renewal, a 403, a deleted or
-  unshared record. A network error confirms nothing.
+  unshared record. A network error confirms nothing. For a record, send `null` before the new
+  string: a string from a frame that is not the saving one is ignored and the old one would stay.
 - Never save a token, code or verifier.
 - Put a schema number inside the string and ignore a string with another number.
 - Parts fetched at different times carry their own time; drop a part older than 30 days. Saving

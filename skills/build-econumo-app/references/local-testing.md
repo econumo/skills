@@ -19,12 +19,17 @@ going back online with one new code and saving again; a connection dropped with 
 in the middle of a session start; the self-check refilling a missing file; a new build, with the
 previous one kept and older ones deleted; a build with a missing file never installed; deploys
 seen half way, which never stored a mix of two builds; a lost file of the current build fetched
-from the server, and a file only the previous build has served from its cache; a failed sign-in
-and a failed request, then Try again, and the next `online: true`; a list too large to save; one token refresh on a 401, then `save(null)`
-because the 401 stayed (the 401 simulated); the reset pass of section 5; a cached build whose first render throws, posting
+from the server, and a file only the previous build has served from its cache; a self-check answered
+with a 203 or a 500, which stored nothing and kept the good files; a failed sign-in
+and a failed request, then Try again, and the next `online: true`; a list too large to save; a
+saved account deleted, seen on the next open, after a drop, and by a second tab; a launcher call
+held over a drop, which did not land; one token refresh on a 401, then `save(null)`
+because the 401 stayed (the 401 simulated); the reset pass of section 5, also while a self-check
+was downloading with a second tab open, and with the app on `127.0.0.1` and Econumo on `localhost`
+(storage partitioning on); a cached build whose first render throws, posting
 `failed`, cleared by Econumo and opened again; the kill switch; the page in a tab of its own. Not
 run: Safari, Firefox and phones, the 7-day, 30-day and 10 MB limits, the erase on sign-out, user
-change, uninstall and a lost grant, Clear the cache and reload, two tabs at once.
+change, uninstall and a lost grant, Clear the cache and reload.
 
 On 2026-12-14, an earlier starter with no worker, at `/` (an Econumo built from source, a throwaway
 SQLite database, `serve.py`, a headless browser; the user was created
@@ -220,9 +225,18 @@ frame fails with a CORS error right after registering, wait a minute.
     2. Settings > Apps, open the app's settings, press Reset app.
     3. Before opening the app again, check in the browser's application panel that no service
        worker and no Cache Storage remain for the app's origin. The check must come first:
-       reopening the app registers the worker anew. Opening
-       `<app origin>/.well-known/econumo-reset.html` in a tab of its own gives you a page on that
-       origin that registers nothing.
+       reopening the app registers the worker anew. The reset page is a page on that origin that
+       registers nothing, so look from there. Where to open it depends on the sites, because
+       browsers keep a frame's workers and caches apart for each top-level site:
+       - App and Econumo on the same site (both on `localhost`, whatever the ports): open
+         `<app origin>/.well-known/econumo-reset.html` in a tab of its own.
+       - Different sites (`localhost` and `127.0.0.1` are two, as are two domains): a tab of its
+         own shows other storage, empty before the reset too, and proves nothing. Look from the
+         Econumo tab, which holds the storage under Econumo's site. In its console run
+         `const f = document.createElement('iframe'); f.src = '<app origin>/.well-known/econumo-reset.html'; document.body.append(f)`,
+         choose that frame in the console's context list, and run `await caches.keys()` and
+         `await navigator.serviceWorker.getRegistrations()`: both must be empty. Do it once before
+         the reset as well, to see that they are not.
     4. Open the app: it loads from its server and stores the build again.
   - Make the first render throw (or serve a broken build): the app posts `failed`, Econumo
     resets it and opens it once more; a second failure shows the error with Try again.

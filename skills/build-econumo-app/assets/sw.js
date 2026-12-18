@@ -20,8 +20,8 @@ const FILES = ['app.js', 'econumo-app.js'].map((name) => DIR + name)
 
 async function download(path) {
   const res = await fetch(path, { cache: 'reload' })
-  // A browser refuses a redirected answer for a navigation, so it must not be stored as the page.
-  if (!res.ok || res.redirected) {
+  // Only a plain 200 is the file. A browser also refuses a redirected answer for a navigation.
+  if (res.status !== 200 || res.redirected) {
     throw new Error(`${path}: ${res.redirected ? 'redirected' : res.status}`)
   }
   // Read to the end before the next file is waited for: a few unread answers are enough for the
@@ -31,49 +31,73 @@ async function download(path) {
   return copy
 }
 
-// Stores the complete build, or nothing. The files cannot be another build's: their addresses name
-// this one. The page's address does not, and the server may hold an older or a newer page than
-// this script, so the page must load this build's directory.
-async function fill() {
-  const [page, ...files] = await Promise.all([PAGE, ...FILES].map(download))
-  if (!(await page.clone().text()).includes(`"${DIR}app.js"`)) {
-    throw new Error(`${PAGE} does not load ${DIR}app.js`)
-  }
-  const cache = await caches.open(CACHE)
+// Downloads the complete build before it stores any of it. The files cannot be another build's:
+// their addresses name this one. The page's address does not, and the server may hold an older or
+// a newer page than this script, so the page must load this build's directory.
+// The caller opens the cache before anything is downloaded: when a reset deletes it meanwhile, the
+// files go into the deleted cache and nothing comes back.
+async function fill(cache) {
+  const wasEmpty = (await cache.keys()).length === 0
   try {
-    await Promise.all([cache.put(PAGE, page), ...files.map((res, i) => cache.put(FILES[i], res))])
+    const [page, ...files] = await Promise.all([PAGE, ...FILES].map(download))
+    if (!(await page.clone().text()).includes(`"${DIR}app.js"`)) {
+      throw new Error(`${PAGE} does not load ${DIR}app.js`)
+    }
+    await Promise.all(files.map((res, i) => cache.put(FILES[i], res)))
+    // Last: a cache with the page is a complete build (previousBuild()).
+    await cache.put(PAGE, page)
   } catch (err) {
-    await caches.delete(CACHE)
+    // Only what this run left: a failed refill keeps the good files that were there, and a cache
+    // that has the page by now was filled by another run.
+    if (wasEmpty && (await cached(PAGE, CACHE)) === undefined) {
+      await caches.delete(CACHE)
+    }
     throw err
   }
 }
 
 // By name, never through caches.open(), which would create the cache again, empty, after a reset.
+// Only an install and the self-check, which fill it, open it.
 // A cache that cannot be read is a miss: the network still answers.
 function cached(request, cacheName) {
   return caches.match(request, { cacheName, ignoreVary: true }).catch(() => undefined)
 }
 
-async function olderBuilds() {
+async function olderCaches() {
   const builds = (await caches.keys())
     .filter((name) => name.startsWith(PREFIX))
     .map((name) => Number(name.slice(PREFIX.length)))
   return builds.filter((build) => build < BUILD).sort((a, b) => b - a)
 }
 
+// The newest complete one. A browser closed during an install leaves a cache without the page.
+async function previousBuild() {
+  for (const build of await olderCaches()) {
+    if ((await cached(PAGE, PREFIX + build)) !== undefined) {
+      return build
+    }
+  }
+  return undefined
+}
+
 // The previous build stays: a page still open may load a file that only its own build has.
 async function removeOldBuilds() {
-  for (const build of (await olderBuilds()).slice(1)) {
-    await caches.delete(PREFIX + build)
+  const previous = await previousBuild()
+  for (const build of await olderCaches()) {
+    if (build !== previous) {
+      await caches.delete(PREFIX + build)
+    }
   }
 }
 
 // After a reset the browser may hand a reopened app this worker back, without its cache and
 // without installing it again, so the page asks on every online open.
 async function checkBuild() {
+  // First of all, so that a reset from here on deletes this cache for good (fill()).
+  const cache = await caches.open(CACHE)
   for (const path of [PAGE, ...FILES]) {
-    if ((await cached(path, CACHE)) === undefined) {
-      await fill()
+    if ((await cache.match(path, { ignoreVary: true })) === undefined) {
+      await fill(cache)
       return
     }
   }
@@ -100,7 +124,7 @@ async function asset(request) {
   if (FILES.includes(new URL(request.url).pathname)) {
     return fetch(request)
   }
-  const [previous] = await olderBuilds().catch(() => [])
+  const previous = await previousBuild().catch(() => undefined)
   const older = previous === undefined ? undefined : await cached(request, PREFIX + previous)
   return older ?? fetch(request)
 }
@@ -108,7 +132,7 @@ async function asset(request) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     if (!REMOVED) {
-      await fill()
+      await fill(await caches.open(CACHE))
     }
     await self.skipWaiting()
   })())

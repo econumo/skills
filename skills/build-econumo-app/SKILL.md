@@ -103,7 +103,7 @@ script's address in `index.html`. Upload the directory first, then `index.html`,
 browser's developer tools (Application > Service workers) instead.
 
 For an app without offline use, remove `sw.js`, the reset page, `offline` from the manifest and,
-in `app.js`, `maintainWorker()`, `readSaved()` and the `frame.save` calls. Keep the build
+in `app.js`, `maintainWorker()`, `readSaved()`, `shown` and the `frame.save` calls. Keep the build
 directory, raise its number in its name and in `index.html` only, and drop the comment there that
 names `sw.js`. Keep the handling of `online`: the connection can drop in any app. If the app
 already shipped with the worker, do not just remove it (step 9, the kill switch).
@@ -257,7 +257,9 @@ removes the frame and the user's unsaved work is lost.
 - Save only what the server confirmed, with a schema number inside, and never a token, code or
   verifier. Ignore a string with another schema number.
 - `save(null)` at once on a confirmed loss of access to something saved (a 401 after a renewal, a
-  403, a deleted or unshared record), never on a network error.
+  403, a deleted or unshared record), never on a network error. A shorter string is not enough:
+  Econumo ignores a string from a tab that is not the app's saving one, but takes `null` from any.
+  So save the records' ids and compare them with each fresh list, as `load()` in `app.js` does.
 - With `online: false`: render `saved`, disable every control that writes, make no API request,
   and leave the worker alone. On `online: true`: `authorize()`, fetch, replace. Econumo accepts a
   string again only after a code delivered since the drop; a token refresh is not enough.
@@ -351,11 +353,12 @@ the app and which only by reading the code.
       build; without the directory, the app is broken for users who have no cached build.
 - [ ] Saved data (if any), per `contract.md` section 16: no token, code or verifier in `save`; a
       schema number, another one ignored; only confirmed data saved; `save(null)` on a confirmed
-      loss and not on a network error.
+      loss, a saved record missing from a fresh list included, and not on a network error.
 - [ ] Offline: with `online: false` every write control is disabled and no network call is made
       (no API request, no `authorize`, no worker registration, update or check); a session start
-      in progress is abandoned on `online: false`; on `online: true` the app calls `authorize()`
-      before its next save.
+      in progress is abandoned on `online: false`, the reference client's own calls included (give
+      `connectEconumoFrame` a `fetch` that ends with the connection); on `online: true` the app
+      calls `authorize()` before its next save.
 - [ ] `failed` (if used) only from a build that cannot start, after `init`; never from a running
       app.
 - [ ] `Content-Security-Policy: frame-ancestors <Econumo origin>`; HTTPS in production; logo type
@@ -400,5 +403,6 @@ the app and which only by reading the code.
 | A failed sign-in or request that only shows an error | the app stays broken until the user reloads Econumo | a Try again control that starts the session again; no automatic retry loop |
 | Refreshing tokens on `online: true` instead of `authorize()` | the API works but Econumo ignores every `save` | a new code after every drop |
 | `save(null)` on any failed request | a network error wipes the offline copy | only on a confirmed loss: 401 after a renewal, 403, a record gone |
+| A shorter string, without `null`, when a saved record is gone | a tab that is not the saving one is ignored, so the old record stays in the browser | `save(null)` first, then the new string |
 | Following `navigator.onLine` | the app calls an API that Econumo already knows is unreachable | `init.online` and the `online` message |
 | Econumo in a port-mapped container, app on the host's `localhost` | manifest fetch fails | native Econumo or host networking (`local-testing.md`) |

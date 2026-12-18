@@ -15,7 +15,11 @@ const EXPIRY_MARGIN_MS = 60_000
 // with another number is ignored.
 const SAVED_SCHEMA = 1
 
-const frame = connectEconumoFrame({ trustedIssuers: [ECONUMO_ORIGIN] })
+// The client's own API calls (the launcher text) end with the connection as api() does.
+const frame = connectEconumoFrame({
+  trustedIssuers: [ECONUMO_ORIGIN],
+  fetch: (url, init) => fetchWhile(connection.signal)(url, init),
+})
 
 let info = null
 // Tokens live in this document's memory only: never in storage, cookies or URLs.
@@ -24,6 +28,8 @@ let info = null
 let tokens = null
 let renewing = null
 let online = false
+// The accounts on the screen, the saved ones included until the server has answered.
+let shown = []
 // Aborted when the connection drops: every request of a session start carries
 // its signal, so nothing goes out while offline and nothing late is applied.
 let connection = new AbortController()
@@ -129,6 +135,7 @@ function setStatus(text, { retry = false } = {}) {
 }
 
 function showAccounts(accounts) {
+  shown = accounts
   document.querySelector('#accounts').replaceChildren(...accounts.map((a) => {
     const li = document.createElement('li')
     li.textContent = `${a.name}: ${a.balance} ${a.currency}`
@@ -172,7 +179,12 @@ async function load() {
     // The identity is data.user.id from this answer, never init.userId.
     setStatus(`Hello, ${me.user.name}`)
     const { items } = await api('GET', '/api/v1/account/get-account-list')
-    const accounts = items.map((a) => ({ name: a.name, balance: a.balance, currency: a.currency.code }))
+    const accounts = items.map((a) => ({ id: a.id, name: a.name, balance: a.balance, currency: a.currency.code }))
+    // An account deleted or no longer shared: withdraw it now. A string may be ignored (only one
+    // tab's frame may save one), null is not.
+    if (shown.some((old) => !accounts.some((a) => a.id === old.id))) {
+      frame.save(null)
+    }
     showAccounts(accounts)
     // Only what the server just answered, and never a token, code or verifier.
     // A list too large to save must not leave an outdated one behind.

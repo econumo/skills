@@ -150,6 +150,7 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   (`/app/index.html` in the starter) and answers every navigation from that entry. A host that
   redirects that address (`/app/index.html` to `/app/`) breaks it, because a browser refuses a
   redirected answer for a navigation: precache the address that answers 200.
+- **Store only a 200.** Another 2xx (a 203 from a proxy, say) is not certain to be the file.
 - **Read every answer.** A worker that fetches the whole list before it stores anything reads each
   body to the end first. In Chromium, three answers left unread were enough to stall the install for
   good.
@@ -160,6 +161,14 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   search over all caches. Every navigation in the worker's scope gets the cached page, whatever
   its path. Read with `caches.match(request, { cacheName })`, never through `caches.open()`,
   which creates the cache again, empty, right after a reset.
+- **Open the cache before the downloads.** The install and the self-check open the build's
+  cache first and store the files through that one object. A reset that deletes the cache while
+  they download then wins: the files go into the deleted cache. Opened after the downloads, the
+  cache would come back. Opening first can leave an empty or partial cache, so:
+  - a failed install deletes the cache it created, and a failed self-check keeps the good files
+    that were already there;
+  - the page is stored last, and only a cache that holds the page counts as the previous build. A
+    browser closed in the middle of an install cleans up nothing.
 - **Leave the rest alone.** The worker does not answer requests for the app's own API
   (`/app/api/`, say) or for anything outside its path, Econumo's API and token endpoint included.
 - **No cache, use the network.** A worker whose cache is gone answers from the network. After a
@@ -319,8 +328,9 @@ that removes it: serve the kill-switch worker there for good.
 - [ ] `/.well-known/econumo-reset.html` is the asset byte for byte: 200 with no redirect,
       `text/html`, `no-store`, the same `frame-ancestors`, title `Econumo app reset`.
 - [ ] Complete builds, current and previous kept, caches read by name, a miss answered by the
-      network and not stored, `update()` and the self-check message on every online open and
-      neither offline, the script served `no-cache`.
+      network and not stored, only a 200 stored, the cache opened before the downloads, `update()`
+      and the self-check message on every online open and neither offline, the script served
+      `no-cache`.
 - [ ] Each build's files have their own addresses, and every deploy, a rollback included, raises
       the number in all three places: the directory's name, `index.html` and `BUILD` in `sw.js`.
       Forgotten in `index.html`: the new build is refused and the old one stays. In `BUILD`: users
