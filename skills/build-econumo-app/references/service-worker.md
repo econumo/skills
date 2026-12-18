@@ -166,7 +166,8 @@ Check it with `curl -i <origin>/.well-known/econumo-reset.html`: status 200 with
   its old worker back while another tab still uses it, and with the same script nothing is
   installed again, so without this check the app would stay uncached.
 - **No maintenance offline.** With `online: false` the page neither registers, updates nor checks
-  the worker; it does so on `online: true`. The worker may still fetch a missing asset. Take
+  the worker; it does so on `online: true`. The worker may still fetch a missing asset, and
+  the browser itself asks for the worker script after a navigation; that is not the app's. Take
   `online` from Econumo (`init.online` and the `online` message), not from `navigator.onLine`.
 - **One build behind.** The page is served from the cache first, so the app can run one build
   behind its server: the app's API must accept the previous build. A device back after months
