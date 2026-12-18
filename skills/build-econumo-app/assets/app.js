@@ -1,6 +1,7 @@
 // Minimal browser-only Econumo app: handshake, tokens in memory, API calls,
-// in-app routes and launcher text. Plain ES module, no dependencies besides
-// econumo-app.js (the reference client) next to it.
+// in-app routes, launcher text, and opening offline with the data it last
+// saved. Plain ES module, no dependencies besides econumo-app.js (the
+// reference client) next to it.
 
 import { connectEconumoFrame, exchangeCode, refreshTokens } from './econumo-app.js'
 
@@ -10,20 +11,41 @@ const ECONUMO_ORIGIN = 'http://localhost:8181'
 
 const EXPIRY_MARGIN_MS = 60_000
 
-const frame = connectEconumoFrame({ trustedIssuers: [ECONUMO_ORIGIN] })
+// The shape of the saved string. Raise it when the shape changes: a string
+// with another number is ignored.
+const SAVED_SCHEMA = 1
+
+// The client's own API calls (the launcher text) end with the connection as api() does.
+const frame = connectEconumoFrame({
+  trustedIssuers: [ECONUMO_ORIGIN],
+  fetch: (url, init) => fetchWhile(connection.signal)(url, init),
+})
 
 let info = null
 // Tokens live in this document's memory only: never in storage, cookies or URLs.
+// Dropped with the connection: Econumo takes a save only after a code delivered
+// since the latest drop, and a refresh brings tokens without one.
 let tokens = null
 let renewing = null
+let online = false
+// The accounts on the screen, the saved ones included until the server has answered.
+let shown = []
+// Aborted when the connection drops: every request of a session start carries
+// its signal, so nothing goes out while offline and nothing late is applied.
+let connection = new AbortController()
 
 function withExpiry(t) {
   return { ...t, expiresAt: Date.now() + t.expires_in * 1000 }
 }
 
-async function signIn() {
+function fetchWhile(signal) {
+  return (url, init) => fetch(url, { ...init, signal })
+}
+
+async function signIn(signal) {
   tokens = null
-  tokens = withExpiry(await exchangeCode(await frame.authorize()))
+  const auth = await frame.authorize()
+  tokens = withExpiry(await exchangeCode(auth, { fetch: fetchWhile(signal) }))
 }
 
 // One renewal at a time: two refreshes with the same refresh token would be a
@@ -32,19 +54,25 @@ async function signIn() {
 function renew() {
   if (renewing === null) {
     const stale = tokens
-    renewing = (async () => {
+    const { signal } = connection
+    const run = (async () => {
       if (stale !== null) {
         try {
-          tokens = withExpiry(await refreshTokens(stale, { clientId: info.clientId }))
+          tokens = withExpiry(await refreshTokens(stale, { clientId: info.clientId, fetch: fetchWhile(signal) }))
           return
         } catch {
           // fall through to a fresh sign-in
         }
       }
-      await signIn()
+      signal.throwIfAborted()
+      await signIn(signal)
     })().finally(() => {
-      renewing = null
+      // A new connection may have started its own renewal meanwhile.
+      if (renewing === run) {
+        renewing = null
+      }
     })
+    renewing = run
   }
   return renewing
 }
@@ -60,9 +88,12 @@ export class ApiError extends Error {
 // Calls the Econumo API with the app's token and returns the envelope's data.
 // GET for reads, POST with a JSON body for writes. A 401 renews the tokens once
 // and retries once; a second 401 means the route is not allowed for this token
-// or the app lost its approval, and is thrown to the caller.
+// or the app lost its approval, and is thrown to the caller. Offline it rejects
+// without a request.
 export async function api(method, path, body) {
+  const { signal } = connection
   for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
     if (tokens === null || Date.now() > tokens.expiresAt - EXPIRY_MARGIN_MS) {
       await renew()
     }
@@ -71,7 +102,7 @@ export async function api(method, path, body) {
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json'
     }
-    const res = await fetch(`${sent.issuer}${path}`, {
+    const res = await fetchWhile(signal)(`${sent.issuer}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -98,13 +129,112 @@ function render(path) {
   view.textContent = `Page ${path}`
 }
 
-async function main() {
+function setStatus(text, { retry = false } = {}) {
+  document.querySelector('#status').textContent = text
+  document.querySelector('#retry').hidden = !retry
+}
+
+function showAccounts(accounts) {
+  shown = accounts
+  document.querySelector('#accounts').replaceChildren(...accounts.map((a) => {
+    const li = document.createElement('li')
+    li.textContent = `${a.name}: ${a.balance} ${a.currency}`
+    return li
+  }))
+}
+
+// saved is absent from an older Econumo, and null when nothing is usable.
+function readSaved(saved) {
   try {
-    info = await frame.init
+    const data = JSON.parse(saved.data)
+    return data.schema === SAVED_SCHEMA && Array.isArray(data.accounts) ? data.accounts : null
   } catch {
-    document.querySelector('#status').textContent = 'Open this app inside Econumo.'
+    return null
+  }
+}
+
+// Everything here runs online only: the worker's own maintenance waits for a
+// connection as the API calls do.
+async function maintainWorker() {
+  if (!('serviceWorker' in navigator)) {
     return
   }
+  const registration = await navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' })
+  if (!online) {
+    return
+  }
+  registration.active?.postMessage({ type: 'check-build' })
+  await registration.update()
+}
+
+// One session start: sign in (the first api() call has no tokens), fetch,
+// replace what is shown and saved. A failure while online offers Try again and
+// never repeats by itself: each sign-in costs a code and every request is in
+// the user's activity log.
+async function load() {
+  const { signal } = connection
+  setStatus('Connecting...')
+  try {
+    const me = await api('GET', '/api/v1/user/get-user-data')
+    // The identity is data.user.id from this answer, never init.userId.
+    setStatus(`Hello, ${me.user.name}`)
+    const { items } = await api('GET', '/api/v1/account/get-account-list')
+    const accounts = items.map((a) => ({ id: a.id, name: a.name, balance: a.balance, currency: a.currency.code }))
+    // An account deleted or no longer shared: withdraw it now. A string may be ignored (only one
+    // tab's frame may save one), null is not.
+    if (shown.some((old) => !accounts.some((a) => a.id === old.id))) {
+      frame.save(null)
+    }
+    showAccounts(accounts)
+    // Only what the server just answered, and never a token, code or verifier.
+    // A list too large to save must not leave an outdated one behind.
+    if (!frame.save(JSON.stringify({ schema: SAVED_SCHEMA, accounts }))) {
+      frame.save(null)
+    }
+    // Shown only while the user allows notifications with Status text on: the
+    // manifest lists notifications for this line, though the starter sends none.
+    await frame.setLauncherText(tokens, `${accounts.length} accounts`)
+  } catch (err) {
+    // api() renewed once already, so the server confirmed that this data is no
+    // longer the user's to see: withdraw what was saved and shown, also when the
+    // connection dropped right after. A newer connection gets its own answer,
+    // which this late one must not undo.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403) && signal === connection.signal) {
+      frame.save(null)
+      showAccounts([])
+    }
+    // The connection dropped: the next online message starts over.
+    if (signal.aborted) {
+      return
+    }
+    // not_approved: the shell is showing its approval screen; nothing to do.
+    if (err.message === 'not_approved') {
+      setStatus('')
+    } else if (err.message === 'offline') {
+      // Not an error: online: true starts over.
+      setStatus('Offline')
+    } else {
+      setStatus(`Error: ${err.message}`, { retry: true })
+    }
+  }
+}
+
+// An app with controls that write disables them while offline, here.
+function setOnline(value) {
+  online = value
+  connection.abort()
+  tokens = null
+  renewing = null
+  if (!online) {
+    setStatus('Offline')
+    return
+  }
+  connection = new AbortController()
+  maintainWorker().catch(() => {})
+  void load()
+}
+
+function start() {
   document.documentElement.dataset.theme = info.theme
   document.documentElement.lang = info.language
   frame.on('theme', (theme) => {
@@ -135,24 +265,33 @@ async function main() {
     frame.route(path)
   })
 
-  try {
-    const me = await api('GET', '/api/v1/user/get-user-data')
-    // The identity is data.user.id from this answer, never init.userId.
-    document.querySelector('#status').textContent = `Hello, ${me.user.name}`
-    const accounts = await api('GET', '/api/v1/account/get-account-list')
-    const list = document.querySelector('#accounts')
-    list.replaceChildren(...accounts.items.map((a) => {
-      const li = document.createElement('li')
-      li.textContent = `${a.name}: ${a.balance} ${a.currency.code}`
-      return li
-    }))
-    // Shown only while the user allows notifications with Status text on: the
-    // manifest lists notifications for this line, though the starter sends none.
-    await frame.setLauncherText(tokens, `${accounts.items.length} accounts`)
-  } catch (err) {
-    // not_approved: the shell is showing its approval screen; nothing to do.
-    document.querySelector('#status').textContent = err.message === 'not_approved' ? '' : `Error: ${err.message}`
+  document.querySelector('#retry').addEventListener('click', () => void load())
+
+  // Online too: the saved list shows at once, until the fresh one replaces it.
+  const saved = readSaved(info.saved)
+  if (saved !== null) {
+    showAccounts(saved)
   }
+}
+
+async function main() {
+  try {
+    info = await frame.init
+  } catch {
+    setStatus('Open this app inside Econumo.')
+    return
+  }
+  try {
+    start()
+  } catch (err) {
+    console.error(err)
+    // This build cannot start: Econumo clears it and opens the app again. Only
+    // here, never from a running app, whose unsaved work would be lost.
+    frame.failed()
+    return
+  }
+  frame.on('online', setOnline)
+  setOnline(info.online)
 }
 
 void main()

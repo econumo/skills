@@ -10,13 +10,15 @@
   body { font: 15px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; background: var(--bg); color: var(--fg); }
   #view { color: var(--muted); }
 </style>
-<script type="module" src="/app.js"></script>
+<!-- The directory of BUILD in sw.js: the worker stores this page only with its own build. -->
+<script type="module" src="/app/build-1/app.js"></script>
 </head>
 <body>
   <p id="status">Connecting...</p>
+  <p><button id="retry" type="button" hidden>Try again</button></p>
   <p id="view"></p>
   <p id="permissions"></p>
   <ul id="accounts"></ul>
-  <p><a href="/" data-route>Home</a> | <a href="/details" data-route>Details</a></p>
+  <p><a href="/app/" data-route>Home</a> | <a href="/app/details" data-route>Details</a></p>
 </body>
 </html>

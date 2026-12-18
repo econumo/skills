@@ -3,7 +3,8 @@
   "name": "Example app",
   "description": "Shows your accounts inside Econumo.",
   "permissions": ["read", "notifications"],
-  "page": "/",
+  "page": "/app/",
+  "offline": true,
   "logo": "/logo.svg",
   "icon": "extension"
 }
