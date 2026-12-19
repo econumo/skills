@@ -16,8 +16,10 @@ const EXPIRY_MARGIN_MS = 60_000
 const SAVED_SCHEMA = 1
 
 // The client's own API calls (the launcher text) end with the connection as api() does.
+// paints: Econumo shows the frame once start() has drawn init (frame.painted() below).
 const frame = connectEconumoFrame({
   trustedIssuers: [ECONUMO_ORIGIN],
+  paints: true,
   fetch: (url, init) => fetchWhile(connection.signal)(url, init),
 })
 
@@ -290,6 +292,7 @@ async function main() {
     frame.failed()
     return
   }
+  frame.painted()
   frame.on('online', setOnline)
   setOnline(info.online)
 }

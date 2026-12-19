@@ -275,7 +275,8 @@ From the app to the shell:
 
 | Type | Fields | Effect |
 |---|---|---|
-| `ready` | none | the shell sends `init`. May be posted to `"*"`: it carries nothing. |
+| `ready` | optional `paints: true` | the shell sends `init`. May be posted to `"*"`: it carries nothing secret. With `paints: true` the shell keeps the frame hidden after `init` until `painted` (below). |
+| `painted` | none | the app has drawn what `init` gave it: the shell shows the frame. Only after `ready` with `paints: true`; anything else ignores it. |
 | `authorize` | `codeChallenge`: base64url (no padding) SHA-256 of a PKCE verifier, exactly 43 characters of `A-Z a-z 0-9 - _` | the shell asks the server for a code and answers with `code` |
 | `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL as `?p=`; a new history entry, or a replacement with `replace: true`. The path follows the path rules. |
 | `navigate` | `to` | Econumo goes to exactly one of `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
@@ -322,9 +323,19 @@ Because a script normally runs before its frame's `load` fires, an app that send
 A client of your own that sends `ready` before its `load` must send at least one further message
 within 10 seconds after the `load`.
 
+**Showing the frame.** The shell shows the frame once it has sent `init`; the app draws that
+`init` a frame or a few later, so for a moment the frame is empty (the page's background). To
+close that gap, connect with `connectEconumoFrame({ ..., paints: true })` and call
+`frame.painted()` once, right after the first render from `init` (the saved data, or a skeleton).
+The shell keeps the frame transparent and out of reach of clicks and focus until `painted`, at
+most 3 seconds after the first `init`; Econumo's own loader covers a longer wait. Once shown it
+stays shown, also across a reload of the document. An Econumo without this support shows the frame
+at `init` and ignores `painted`; an app without `paints: true` is shown at `init`.
+
 Reference client API (types in `assets/econumo-app.d.ts`):
 
-- `connectEconumoFrame({ trustedIssuers, shellOrigin?, fetch? })` returns `frame`.
+- `connectEconumoFrame({ trustedIssuers, shellOrigin?, fetch?, paints? })` returns `frame`.
+  `paints: true` adds `paints: true` to `ready`; the app then calls `frame.painted()`.
 - `frame.init`: resolves with the `init` fields (`permissions` is `[]` and `ai` is
   `{ask: false, decisions: false}` when the shell sent none; `online` is `true` when an older
   shell sent none, while `saved` then stays absent). Rejects with `not_in_econumo` at once when the
@@ -342,6 +353,9 @@ Reference client API (types in `assets/econumo-app.d.ts`):
 - `frame.route(path, { replace })`, `frame.navigate(to)`, `frame.launcher(text)`,
   `frame.failed()`: post the messages above. `failed()` called before `init` arrived is dropped,
   so load the app's code after `await frame.init`, or report the failure once `init` resolved.
+- `frame.painted()`: posts `painted` after the next animation frame (or after 100 ms when the
+  browser runs none), once per document. A call before `init` is dropped. Call it after the first
+  render from `init`, also when the app shows its own error state instead.
 - `frame.save(data)`: posts `save` and returns whether it did. `false`, with nothing posted: the
   shell sent no `saved` in `init` (it takes no `save`), or `data` is neither `null` nor a string
   within 1,048,576 bytes of UTF-8. `true` means validated and posted, never stored (section 16).
@@ -571,6 +585,7 @@ probe routes you are not allowed; users see it.
 | Paths | 200 bytes |
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
 | `ready` after the frame is created or reloaded | 10 s; the first `ready` 20 s after the frame is created, however often it reloads |
+| `painted` after the first `init` (only with `paints: true`) | 3 s, then the frame is shown anyway |
 | Reset page | 64 KB; answers within 10 s |
 | Saved data | 1 MB per app (UTF-8), 10 MB in all; one string a second per app |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
