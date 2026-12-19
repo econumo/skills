@@ -135,6 +135,9 @@ custom client must keep (`contract.md` sections 5 to 9):
   document's `load`, accepts `init` only from `window.parent` at the issuer's own origin, then
   posts only to that origin. Never accept a message from another source or origin, and never
   leave `trustedIssuers` out.
+- Pass `paints: true` and call `frame.painted()` once, right after the first render from `init`
+  (and after an error state shown in its place): Econumo keeps the frame hidden until then, at
+  most 3 seconds, so the user never sees it empty (`contract.md` section 6).
 - `await frame.init` gives `issuer`, `clientId`, `userId`, `path`, `language`,
   `theme`, `timezone`, `permissions` (what the user granted), `ai` (`{ask, decisions}`),
   `online` and `saved` (step 9).
@@ -319,6 +322,8 @@ the app and which only by reading the code.
       `init.permissions` lists it; the app works with them off; a frame restart after a
       permission change starts cleanly.
 - [ ] The page works when opened at any path it reports (server fallback to the app's HTML).
+- [ ] With `paints: true`: `frame.painted()` called once after the first render from `init`,
+      on every path that draws something (the app, its error state); never left out.
 - [ ] `ready` within 10 seconds of each load and 20 seconds of the frame's creation; works
       after a full Econumo reload and on a deep link.
 - [ ] Reference client (or an equivalent) with `trustedIssuers` set; no message accepted from
