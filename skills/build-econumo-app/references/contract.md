@@ -355,7 +355,7 @@ Reference client API (types in `assets/econumo-app.d.ts`):
   so load the app's code after `await frame.init`, or report the failure once `init` resolved.
 - `frame.painted()`: posts `painted` after the next animation frame (or after 100 ms when the
   browser runs none), once per document. A call before `init` is dropped. Call it after the first
-  render from `init`, also when the app shows its own error or "open in Econumo" state instead.
+  render from `init`, also when the app shows its own error state instead.
 - `frame.save(data)`: posts `save` and returns whether it did. `false`, with nothing posted: the
   shell sent no `saved` in `init` (it takes no `save`), or `data` is neither `null` nor a string
   within 1,048,576 bytes of UTF-8. `true` means validated and posted, never stored (section 16).
