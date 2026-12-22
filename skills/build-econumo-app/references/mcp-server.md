@@ -70,7 +70,10 @@ uninstall nothing:
    in the app's server configuration. The app sends the secret with its own token requests too
    (`contract.md` section 9).
 5. Users install and approve the app again, or the operator does it for them with
-   `app:install <new id>` (it also reaches users who had uninstalled the old one).
+   `app:install <new id>`. That installs it for **every** active user without an install of the new
+   app, also those who had uninstalled the old one or never had it. It grants notifications and AI
+   only with `--notifications` and `--ai`; without them, users who had allowed these must allow
+   them again.
 
 The app is away between steps 3 and 5; registering first would not spare users the new approval,
 it would only open the time in which they can uninstall the old entry. Data keyed by `(issuer, user id)` is
@@ -144,7 +147,7 @@ the query string.
 |---|---|---|
 | 200 | the token's owner, below | the token is good for your app now |
 | 200 | `{"active": false}` | anything else about the token, with no reason: unknown, expired, revoked, for another app or an older address, given under an earlier approval; also while the app is off, not for this server or waiting for a data deletion |
-| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB |
+| 400 | `{"error": "invalid_request"}` | the form body is malformed or over 64 KB, or `token` is missing |
 | 401 | `{"error": "invalid_client"}` | **your** secret is wrong or missing, or the app is not an official one with a secret; also credentials in a body of another content type (JSON, for example), which is not read |
 | 404 | `{"error": "invalid_request"}` | the OAuth server is off |
 | 429 | `{"error": "temporarily_unavailable"}`, `Retry-After` in seconds | more than 60 calls a minute with failed credentials from one address; calls with the right secret are never limited |
