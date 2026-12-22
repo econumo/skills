@@ -245,8 +245,10 @@ frame fails with a CORS error right after registering, wait a minute.
 - Data deletion (if the manifest has `dataDeletion`, `data-deletion.md` section 8): after
   `app:update <id> --refresh`, open the app once (so it connects), create some data in it, then
   uninstall it in Settings > Apps. The app's server logs one confirmed request and the data is
-  gone; opening the app again right away shows "This app is still deleting your earlier data"
-  until the request is finished. `curl -i -X POST <app origin><dataDeletion>` with a body naming
+  gone. To see the sign-in block, make the deletion handler answer 503 (the manifest and page
+  still served), uninstall, install and approve the app again, and open it: it shows "This app
+  is still deleting your earlier data". Restore the handler; after the next retry (1 minute,
+  then 5) the data is gone and the app opens. `curl -i -X POST <app origin><dataDeletion>` with a body naming
   an unknown issuer answers non-2xx and makes no outgoing request. Not run against the starter
   (a browser-only app has no `dataDeletion`).
 - The browser console has no CSP, CORS or `postMessage` errors, and nothing in the console,
