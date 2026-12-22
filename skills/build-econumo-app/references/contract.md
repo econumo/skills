@@ -412,6 +412,10 @@ early; anyone framing the app can put any value there. After the exchange, call
 answer (with `data.user.name`), keyed together with the issuer. The answer also carries the
 user's email and options: keep only what the app needs.
 
+The other proof is the confirmation of a data deletion request: its `user_id`, keyed with the
+issuer you confirmed at, names the user whose data to delete (`data-deletion.md`). The request
+itself names no user.
+
 ## 9. Tokens
 
 Exchange the code at the issuer's token endpoint:
@@ -441,13 +445,14 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 - Errors are RFC 6749 JSON `{"error": "...", "error_description": "..."}`, not Econumo's
   envelope: `invalid_grant` (400: code unknown, used, expired, for another client, wrong
   `redirect_uri` or verifier, approval no longer current, refresh token dead, apps turned off
-  on the server),
+  on the server; also a code while a data deletion request for the user at your origin is
+  open, `data-deletion.md`),
   `invalid_request` (400: a missing field such as `code`, `redirect_uri`, `code_verifier`,
   `refresh_token`; or 404 `not available` while the OAuth server is off), `invalid_client`
   (401: missing or unknown `client_id`, wrong secret), `unsupported_grant_type` (400),
   `invalid_target` (400: a `resource` Econumo does not know).
-- A code lives 2 minutes and works once; a failed exchange burns it. Get a new one with
-  `authorize()`.
+- A code lives 2 minutes and works once; a failed exchange burns it (except a refusal while a
+  data deletion request is open). Get a new one with `authorize()`.
 - Access tokens last 1 hour. Refresh with
   `grant_type=refresh_token&refresh_token=…&client_id=…` (plus the secret for a confidential
   app). The refresh token rotates: keep the new one. Sending an old one again revokes the whole
@@ -572,8 +577,8 @@ user turns Status text or notifications back on.
 Every request made with the app's token is logged for the user (Settings > Profile > Security > Activity):
 time, app name, action ("Transaction: added"), outcome (done, refused
 or failed) and the id of the thing changed where known. Refused requests are recorded too; reads
-are summarized per kind and day. No bodies, amounts or names. `set-app-launcher` and the token
-exchange are not recorded. Notification sends and clears appear as "Notification: sent" and
+are summarized per kind and day. No bodies, amounts or names. `set-app-launcher`, the token
+exchange, data deletion requests and their confirmations are not recorded. Notification sends and clears appear as "Notification: sent" and
 "Notification: removed", AI calls as "AI: asked" and "AI: decided", never with their content. Entries are kept 90 days. Design consequence: do not poll, and do not
 probe routes you are not allowed; users see it.
 
@@ -602,7 +607,8 @@ probe routes you are not allowed; users see it.
 | Installed apps | 50 per user |
 | Connections (sign-ins) per user and app | 10; the least recently used is revoked |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default, operator may change or turn off) |
-| Data deletion request (Econumo to the app) | answered within 30 s; at most 15 attempts, given up after 30 days at the latest |
+| Data deletion request (Econumo to the app) | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
+| Data deletion confirmation | 60 per minute per caller address; form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit the
 API answers 429. The per-connection limit counts every request made with that connection's

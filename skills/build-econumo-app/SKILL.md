@@ -286,15 +286,20 @@ has their account wiped. The body names no user and proves nothing. In the same 
 - Confirm at `POST {issuer}/oauth/app-data-deletion` (form `token`, `client_id`), and only at an
   issuer the app already works with, compared exactly (a multi-tenant app: its issuer list, kept
   apart from user rows, through a guard that refuses private addresses); no redirects, HTTPS,
-  a short timeout. 200 gives `{id, user_id, origin, reason, requested_at}`; 400
-  `{"error": "invalid_request"}` refuses; a 429 or 404 means answer non-2xx and wait for the retry.
+  a short timeout; check the body's `clientId` against your own when you keep one. 200 gives
+  `{id, user_id, origin, reason, requested_at}` (`requested_at` in RFC 3339); 400
+  `{"error": "invalid_request"}` refuses; 429 `{"error": "temporarily_unavailable"}` with
+  `Retry-After` (60 a minute per caller address) or 404 (OAuth server off): answer non-2xx and
+  wait for the retry. Refuse with any non-2xx (a 4xx is suggested).
 - Refuse unless `origin` equals the app's own origin exactly: that stops another app relaying a
   genuine token it got from its own uninstall.
 - Delete everything for `(issuer, user_id)` in one transaction and answer 2xx only after the
   commit, also when nothing was left. Econumo counts a 2xx only if the token was confirmed during
   that attempt; it retries anything else with a new token, so the handler is idempotent.
-- Econumo gives the app no sign-in code for the user while a request is open, so all the app
-  holds at that moment predates the uninstall: no cut-off to compare.
+- Econumo does not sign the user in to the app while a request is open (and the token endpoint
+  refuses an earlier code), so all the app holds at that moment predates the event: no cut-off
+  to compare. After 15 attempts or 30 days Econumo gives up; sign-in works again and old data
+  may remain. Nothing is queued while the OAuth server is off (the desktop app).
 - Serve the path outside session auth and outside the SPA catch-all; never log the token or the
   user id.
 
@@ -405,7 +410,9 @@ the app and which only by reading the code.
       `{issuer}/oauth/app-data-deletion` in the same request, only at an issuer the app already
       works with (exact match, kept apart from user rows; private addresses refused for a
       multi-tenant app), no redirects, short timeout; `origin` checked against the app's own
-      origin exactly; one transaction, 2xx only after the commit, also when nothing was left;
+      origin exactly; the body's `clientId` checked against the app's own when it keeps one;
+      one transaction, 2xx only after the commit, also when nothing was left; anything refused
+      answered with a non-2xx;
       a repeated request harmless; no token, user id or body logged. Browser-only app: no field.
 - [ ] Econumo data rendered as text; no tokens or personal data in the app's own logs.
 - [ ] Tested in a real Econumo (`local-testing.md` section 5), or stated plainly that it was not.
