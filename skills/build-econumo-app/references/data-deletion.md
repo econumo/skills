@@ -110,7 +110,7 @@ route needs no credentials, the token is the proof: send no client secret and no
    key (memberships, assignments) are deleted too. Background work for the user stops or finds
    the user gone.
 2. **Answer 2xx only after that transaction committed**, also when there was nothing to delete
-   (a retry, or a member who never signed in to the app). Econumo counts a 2xx as done only when
+   (a retry after a commit whose answer was lost, or a user whose rows are already gone). Econumo counts a 2xx as done only when
    the token was confirmed during that attempt: a 2xx without a confirmation is retried, as is
    any other answer or none within 30 seconds. Econumo reads at most 64 KB of the answer and
    discards it.
@@ -185,7 +185,8 @@ connected, and only when the manifest Econumo holds at the event has `dataDeleti
 - A confirmation whose `origin` is another origin: no deletion, non-2xx.
 - A genuine request: every row for the user is gone and another user's rows stay; the answer is
   2xx only after the commit.
-- The same request again (a retry): 2xx, nothing else changes.
+- A retry of a finished request: the old token is refused (non-2xx); a newly confirmed
+  attempt with the same `id` deletes nothing more and answers 2xx after the commit.
 - The endpoint without a session cookie reaches the handler; a `GET` answers 405, not the
   app's HTML.
 - No token, user id or body in the app's logs.

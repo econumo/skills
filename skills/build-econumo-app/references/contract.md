@@ -146,7 +146,8 @@ send `application/json` anyway). The logo, too, must answer `200`.
 - **Path rules** (for `page`, `logo`, `dataDeletion` (which also takes no `?` or `#`), and every path in a `route` message): starts
   with `/`, does not start with `//`, at most 200 bytes, no backslash, no control or format
   character and no line or paragraph separator, no `..` segment, also checked after
-  percent-decoding the part before `?` or `#` once and twice. A query string is allowed.
+  percent-decoding the part before `?` or `#` once and twice. A query string is allowed, except
+  in `dataDeletion`.
   A path the frame opens (`page`, `route`, a notification's `path`) may also not be
   `/.well-known` or lie under it, checked the same way; `logo` may. `/.well-known/` belongs to
   Econumo's manifest and reset page, which no frame and no service worker of the app may own.
@@ -406,7 +407,7 @@ never by user id alone.
 
 ## 8. Identity
 
-The code is the only proof of who the user is. `init.userId` is a hint for showing something
+When the user opens the app, the code is the only proof of who they are. `init.userId` is a hint for showing something
 early; anyone framing the app can put any value there. After the exchange, call
 `GET {issuer}/api/v1/user/get-user-data` with the access token and use `data.user.id` from the
 answer (with `data.user.name`), keyed together with the issuer. The answer also carries the
