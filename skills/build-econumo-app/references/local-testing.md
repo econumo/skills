@@ -254,9 +254,9 @@ frame fails with a CORS error right after registering, wait a minute.
   `clientId`, a 43-character dummy `token`) whose `issuer` is not one the app trusts answers
   non-2xx and makes no outgoing request. Not run against the starter
   (a browser-only app has no `dataDeletion`).
-- MCP server (only if the manifest has `mcp`, `mcp-server.md` section 7): register the app with
-  `--confidential` and check that `app:show <id>` prints `MCP address:`. Open the app once, copy the
-  address from the AI assistants section of its settings popup, run the outside checks, then connect
+- MCP server (only if the manifest has `mcp`, `mcp-server.md` section 7), with or without a client
+  secret: check that `app:show <id>` prints `MCP address:`. Open the app once, copy the
+  address from the MCP connector section of its settings popup, run the outside checks, then connect
   an assistant and sign in: the page is headed "Connect an assistant to <app>". Call a tool, stop
   Econumo (503), start it, revoke the assistant under Connected apps (the next call fails). Plain
   `http://` works on loopback only. Not run against the starter (a browser-only app has no MCP
@@ -285,10 +285,10 @@ frame fails with a CORS error right after registering, wait a minute.
 | Token exchange `invalid_grant` | `redirect_uri` is not exactly the app origin, wrong verifier, code reused or older than 2 minutes |
 | API call 401 right after exchange | route not reached by a permission the user granted (`allowed-routes.md`), or an `Origin` other than the app's |
 | `app:register` or install refuses the manifest | `permissions` missing (as in an old manifest with only the `access` field, which is ignored like any unknown field) or with neither `read` nor `users`, `write` or `import` without `read`, an unknown or repeated name; `ai` in a manifest installed by address (`authserver.app_ai_not_allowed`) |
-| No AI assistants section in the settings popup, no `MCP address` in `app:show` | the user has not approved the app (popup only), the app has no client secret (do not just register it again: a user who then uninstalls the old entry can lose their data; `mcp-server.md` section 1 has the safe steps) or is not official, the manifest was not refreshed (`app:update <id> --refresh`), or `issuers` leaves this Econumo out |
+| No MCP connector section in the settings popup, no `MCP address` in `app:show` | the user has not approved the app (popup only), the app's address is plain `http://` and not on loopback, the manifest was not refreshed (`app:update <id> --refresh`), or `issuers` leaves this Econumo out |
 | The assistant's sign-in says "Open <app> in Econumo first" | the user has not opened the app at its current address, must approve it again, a data deletion is under way, `ECONUMO_APPS` is off, or `issuers` leaves this Econumo out |
-| The MCP server always answers 503 | Econumo refuses to answer the app: a wrong client id or secret (`app:rotate-secret <id>` prints a new secret) or a JSON body instead of a form, or the app's server cannot reach the issuer |
-| The MCP server answers 401 right after a good sign-in | the app compares `aud` or `iss` with another text than the address in `app:show` and `ECONUMO_URL` |
+| The MCP server always answers 503 | Econumo refuses to answer the app: no `resource` from an app without a secret, no credentials from an app that has a secret, a wrong client id or secret (`app:rotate-secret <id>` prints a new secret) or a JSON body instead of a form, or the app's server cannot reach the issuer |
+| The MCP server answers 401 right after a good sign-in | the app sends as `resource`, or compares `aud` or `iss` with, another text than the address in `app:show` and `ECONUMO_URL` |
 | `init.permissions` lacks an optional permission | the user switched it off (approval screen or settings popup) |
 | CORS error on `/api/v1/...` | CLI registration not picked up yet (wait a minute), or a custom request header outside the allowed list |
 | Logo missing | wrong `Content-Type`, PNG without its signature, over 64 KB, or not on the app's origin |

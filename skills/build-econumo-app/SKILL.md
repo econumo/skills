@@ -24,7 +24,7 @@ you target is the authority and wins over anything here.
 | `references/ai.md` | the app uses AI (official apps only) |
 | `references/service-worker.md` | the app has a service worker, caches its code in the browser or opens offline; also before using `failed` |
 | `references/data-deletion.md` | the app keeps data about the user on a server (Econumo asks it to delete that data on uninstall and account deletion) |
-| `references/mcp-server.md` | AI assistants (Claude, Codex) should work in the app over MCP; official apps with a server only, and most apps have none |
+| `references/mcp-server.md` | AI assistants (Claude, Codex) should work in the app over MCP; any app with a server of its own, and most apps have none |
 | `references/local-testing.md` | running the app against a real Econumo |
 | `assets/econumo-app.js`, `assets/econumo-app.d.ts` | Econumo's reference client, copied unchanged from `docs/apps/` in the Econumo repo; use it, do not rewrite the protocol |
 | `assets/econumo-reset.html` | Econumo's reset page, copied unchanged from `docs/apps/`; an app with a service worker (the starter is one) serves it, as is, at `/.well-known/econumo-reset.html` |
@@ -65,8 +65,9 @@ Write down, before any code:
   for a client secret, background work, notifications while closed, or data of its own). An app
   that keeps data about the user on its server declares `dataDeletion` and deletes it when
   Econumo asks (step 10).
-- **MCP server or not.** Not, unless the user wants AI assistants to work in the app. It takes an
-  official app with a client secret and a server of its own that serves one Econumo (step 11).
+- **MCP server or not.** Not, unless the user wants AI assistants to work in the app. Any app
+  can have one, with or without a client secret; it takes a server of its own that serves one
+  Econumo (step 11).
 - **Instances served.** One Econumo origin (the usual case: pin it) or many (each issuer is a
   separate tenant from an allowlist).
 - **Offline or not.** The starter opens offline, read-only, with the list it last showed: a
@@ -308,20 +309,22 @@ has their account wiped. The body names no user and proves nothing. In the same 
 - Serve the path outside session auth and outside the SPA catch-all; never log the token or the
   user id.
 
-### 11. An MCP server for AI assistants (only if the shape needs it, official apps only)
+### 11. An MCP server for AI assistants (only if the shape needs it)
 
 Skip this for an app without one: it is optional, and nothing else depends on it. Otherwise read
 `references/mcp-server.md` in full. The user adds the app's address (origin plus the manifest's
 `"mcp": "/mcp"`) to Claude or another assistant, signs in with Econumo, and the assistant calls the
-app directly with a token only Econumo can explain. The app must be registered with
-`--confidential` and the address must serve one Econumo, listed in `issuers`. The rules that are
+app directly with a token only Econumo can explain. Any app can have one, official or
+installed by address; the address must serve one Econumo, listed in `issuers`. The rules that are
 easy to get wrong:
 
 - No good token: 401 with a `WWW-Authenticate` that names the metadata document and
   `scope="app_mcp"`. Econumo can't be asked, or answers anything but a well-formed 200: 503, never
   401. No limit per address on refused tokens.
-- Ask `POST {issuer}/oauth/introspect` on every request and cache nothing; compare `aud`, `iss` and
-  `scope` exactly; then drop the token.
+- Ask `POST {issuer}/oauth/introspect` on every request and cache nothing. Send `token` and
+  `resource`, the app's own MCP address from the server's configuration, never from the request or
+  the token; an app with a client secret adds its credentials. Compare `aud`, `iss` and `scope`
+  exactly; then drop the token.
 - Refuse a foreign `Origin` (403) and JSON-RPC batches (400); offer no `listChanged`.
 - Never create a user from an MCP request. Treat stored text as data, never as instructions.
 - Tool names carry the app's prefix; reading and deleting tools are annotated as such.
@@ -346,7 +349,8 @@ behind a route such as `/app/preferences` reported with `route`, so Back works.
   through a private-address guard), no redirects, short timeout; delete only when the
   confirmation's `origin` is the app's own; never log the token or the user id.
 - MCP server (if declared): every request's token checked with Econumo, never stored, logged or
-  passed on; no user created; the client secret only on the server.
+  passed on; `resource` from the server's configuration; no user created; the client secret, if
+  any, only on the server.
 - User-installed apps must be on a public https address (Econumo's SSRF guard refuses private
   ones) unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true`; an operator-registered app may
   always be private or on loopback.
@@ -439,12 +443,14 @@ the app and which only by reading the code.
       one transaction, 2xx only after the commit, also when nothing was left; anything refused
       answered with a non-2xx;
       a repeated request harmless; no token, user id or body logged. Browser-only app: no field.
-- [ ] MCP server (if the manifest has `mcp`), per `mcp-server.md` section 7: official app with a
-      secret, one Econumo, listed in `issuers`; the metadata document public and exact; 401 with the
-      challenge naming `app_mcp`; Econumo asked on every request, nothing cached; `aud`, `iss` and
-      `scope` checked exactly; 503 when Econumo can't be asked; no limit per address on refused
-      tokens; foreign `Origin` and batches refused; no `listChanged`; no user created; the token
-      never stored, logged or passed on; stored text treated as data; tools prefixed and annotated.
+- [ ] MCP server (if the manifest has `mcp`), per `mcp-server.md` section 7: one Econumo, listed in
+      `issuers`; the metadata document public and exact; 401 with the challenge naming `app_mcp`;
+      Econumo asked on every request, nothing cached, with `resource` from the server's own
+      configuration (required without a client secret) and the credentials if the app has a secret;
+      `aud`, `iss` and `scope` checked exactly; 503 when Econumo can't be asked; no limit per
+      address on refused tokens; foreign `Origin` and batches refused; no `listChanged`; no user
+      created; the token never stored, logged or passed on; stored text treated as data; tools
+      prefixed and annotated.
       No `mcp` in the manifest: nothing to check, and not a finding.
 - [ ] Econumo data rendered as text; no tokens or personal data in the app's own logs.
 - [ ] Tested in a real Econumo (`local-testing.md` section 5), or stated plainly that it was not.
@@ -491,8 +497,9 @@ the app and which only by reading the code.
 | Deleting on the request body alone, or confirming at the body's `issuer` whatever it is | anyone can wipe a user's data, or make the app's server post anywhere | confirm only at a known issuer, then check the answer's `origin` |
 | Answering 2xx before the delete commits, or queuing the confirm for later | the data stays after Econumo marks the request done, or the token is dead by then | confirm, delete in one transaction, then answer |
 | Data deletion path behind the session middleware or the SPA fallback | 401, a login redirect or the app's HTML: Econumo retries until it gives up | register it on its own, outside both |
-| `mcp` in the manifest of a browser-only app, or one registered without `--confidential` | stored, does nothing, no address shown | leave it out, or give the app a server and a secret (`mcp-server.md` section 1; an app that already has users is replaced in a set order, or they can lose data) |
-| Answering an assistant 401 when Econumo is down or refuses the app's secret | the assistant drops a good connection and the user must sign in again | 503 for anything but a well-formed 200 |
+| `mcp` in the manifest of a browser-only app, or of one many Econumo servers install from one address | an address is shown that cannot work, or tokens nobody can tell apart | leave it out (`mcp-server.md` section 1) |
+| Taking `resource` from the `Host` header or the token | a token another app received is confirmed at yours | the address from the server's own configuration, and still check `aud` |
+| Answering an assistant 401 when Econumo is down or refuses the app's question (no `resource`, a wrong secret) | the assistant drops a good connection and the user must sign in again | 503 for anything but a well-formed 200 |
 | Caching the introspection answer, or checking the token only when a session starts | a revoked or uninstalled assistant keeps working | ask on every request |
 | A 429 for an address that sends bad tokens to the MCP path | users behind the same vendor's address never see the 401 that renews their token | no limit per address there; count per user after the check |
 | An MCP call that creates the user when missing | data comes back after an uninstall deleted it | a tool error: open the app in Econumo first |
