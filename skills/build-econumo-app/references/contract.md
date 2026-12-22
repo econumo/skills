@@ -609,7 +609,7 @@ probe routes you are not allowed; users see it.
 | Connections (sign-ins) per user and app | 10; the least recently used is revoked |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default, operator may change or turn off) |
 | Data deletion request (Econumo to the app) | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
-| Data deletion confirmation | 60 per minute per caller address; form body 64 KB; the token lives while its attempt is in flight |
+| Data deletion confirmation | 60 refused calls (400) per minute per caller address, successful confirmations not counted; form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit the
 API answers 429. The per-connection limit counts every request made with that connection's

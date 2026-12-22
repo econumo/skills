@@ -85,7 +85,7 @@ route needs no credentials, the token is the proof: send no client secret and no
 | 200 | `{"id": "…", "user_id": "…", "origin": "https://checklists.example.com", "reason": "uninstalled" \| "user_deleted", "requested_at": "2026-12-21T10:00:00Z"}` | checks `origin` (below), then deletes `user_id`'s data |
 | 400 | `{"error": "invalid_request"}` | refuses: the token is unknown, finished or replaced, the `client_id` does not match, or the form is malformed (one answer for all) |
 | 404 | `{"error": "invalid_request", "error_description": "not available"}` | the OAuth server is off (as `/oauth/token`); answer a non-2xx |
-| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 calls a minute from one caller address, refused ones included; answer a non-2xx, Econumo retries |
+| 429 | `{"error": "temporarily_unavailable"}`, with `Retry-After` in seconds | more than 60 refused calls (400) a minute from one caller address; confirmations that succeed are not counted; answer a non-2xx, Econumo retries |
 
 - **`origin` must equal the app's own origin exactly**, or the app refuses and deletes nothing.
   This is what stops a relay: a malicious app that receives a genuine token when a user

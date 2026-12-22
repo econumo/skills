@@ -289,7 +289,7 @@ has their account wiped. The body names no user and proves nothing. In the same 
   a short timeout; check the body's `clientId` against your own when you keep one. 200 gives
   `{id, user_id, origin, reason, requested_at}` (`requested_at` in RFC 3339); 400
   `{"error": "invalid_request"}` refuses; 429 `{"error": "temporarily_unavailable"}` with
-  `Retry-After` (60 a minute per caller address) or 404 (OAuth server off): answer non-2xx and
+  `Retry-After` (more than 60 refused calls a minute from one address) or 404 (OAuth server off): answer non-2xx and
   wait for the retry. Refuse with any non-2xx (a 4xx is suggested).
 - Refuse unless `origin` equals the app's own origin exactly: that stops another app relaying a
   genuine token it got from its own uninstall.
