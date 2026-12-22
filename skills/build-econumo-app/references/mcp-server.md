@@ -79,7 +79,9 @@ The app is away between steps 3 and 5; registering first would not spare users t
 it would only open the time in which they can uninstall the old entry. Data keyed by `(issuer, user id)` is
 found again at the next sign-in. Until a user has opened the new registration, Econumo does not
 count them as connected: if they uninstall it or their account is wiped before that, the app is not
-asked to delete their data.
+asked to delete their data. So the app has to do that itself: note the date of the replacement, tell
+the owner that users should open the app again, and delete the data of users who have not signed in
+since then after a period the owner decides and announces.
 
 ## 2. The manifest field
 
