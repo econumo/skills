@@ -15,7 +15,8 @@ Checked on 2026-12-17 (Econumo commit 59697859f). If this disagrees with `docs/a
 the doc wins.
 
 Notifications are in `notifications.md`, AI in `ai.md`, a service worker and Econumo's reset of
-the app's code in `service-worker.md`, deleting the user's data on uninstall in `data-deletion.md`; the routes each permission reaches are in
+the app's code in `service-worker.md`, deleting the user's data on uninstall in `data-deletion.md`, an app's own MCP server for AI
+assistants in `mcp-server.md`; the routes each permission reaches are in
 `allowed-routes.md`.
 
 ## Contents
@@ -50,7 +51,7 @@ the app's code in `service-worker.md`, deleting the user's data on uninstall in 
   address (a LAN IP, say) shows nothing about apps.
 - Official ("global") apps are registered by the operator:
   `econumo app:register "<name>" --app-url <origin>` (add `--confidential` for a client secret,
-  printed once). Official apps are opt-in: each user installs one (Getting started's Apps step,
+  printed once; an app with an MCP server needs it, `mcp-server.md`). Official apps are opt-in: each user installs one (Getting started's Apps step,
   or Settings > Apps > Available apps) and approves it before first use. The operator's address is
   trusted, so a private or loopback address works. `econumo app:update <id> --refresh` refetches
   the manifest now; `--app-url <origin>` moves the app; `--no-app-url` makes it a plain OAuth
@@ -127,6 +128,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
 | `offline` | no | `true` or `false` (default `false`; `null` reads as absent, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code (`service-worker.md`). It is also what lets the app save data and open offline (section 16). Not a permission: changing it needs no new approval. An app without a service worker leaves it out |
 | `dataDeletion` | no | a path on the app's origin where Econumo posts data deletion requests when a user who connected to the app uninstalls it or has their account wiped: the path rules of `logo` (it may lie under `/.well-known`) and no `?` or `#`. Not a permission: adding, changing or removing it needs no new approval. Only for an app that keeps user data on a server (`data-deletion.md`) |
+| `mcp` | no | path of the app's own MCP server for AI assistants on its origin, for example `/mcp`: only letters, digits, `-`, `.`, `_`, `~` and `/`, at most 200 bytes, not `/` alone, not under `/.well-known`, no `.` or `..` segment, no doubled or trailing slash. Takes effect only for an official app with a client secret; on any other it is stored and does nothing. Not a permission: adding, changing or removing it needs no new approval. An app without such a server leaves it out (`mcp-server.md`) |
 
 - `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
   install, approval and `issue-app-code` answer 400 with `messageCode`
@@ -163,7 +165,9 @@ send `application/json` anyway). The logo, too, must answer `200`.
   `permissions` (a name added or removed, an optional one included) revokes the user's
   approval, its codes and every token issued under it at once; the user sees the approval
   screen the next time they open the app. A change of `page` keeps the approval but restarts
-  an open frame (section 4). A change of `dataDeletion` applies silently too (`data-deletion.md`). A change of `offline` applies silently; switched off, it also
+  an open frame (section 4). A change of `dataDeletion` applies silently too (`data-deletion.md`). A changed or removed
+  `mcp` disconnects the assistants connected to the old address and leaves the app's own access
+  alone (`mcp-server.md`). A change of `offline` applies silently; switched off, it also
   makes the app's saved data unusable (section 16).
 - **Reset page check**: whenever Econumo fetches a manifest that says `offline: true`, it also
   fetches `<origin>/.well-known/econumo-reset.html`. A definite miss (a status other than 200
@@ -417,6 +421,9 @@ The other proof is the confirmation of a data deletion request: its `user_id`, k
 issuer you confirmed at, names the user whose data to delete (`data-deletion.md`). The request
 itself names no user.
 
+For a request to the app's own MCP server the proof is `sub` in Econumo's answer about the
+token, the same user id (`mcp-server.md`).
+
 ## 9. Tokens
 
 Exchange the code at the issuer's token endpoint:
@@ -449,9 +456,11 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   on the server; also a code while a data deletion request for the user at your origin is
   open, `data-deletion.md`),
   `invalid_request` (400: a missing field such as `code`, `redirect_uri`, `code_verifier`,
-  `refresh_token`; or 404 `not available` while the OAuth server is off), `invalid_client`
-  (401: missing or unknown `client_id`, wrong secret), `unsupported_grant_type` (400),
-  `invalid_target` (400: a `resource` Econumo does not know).
+  `refresh_token`, or a form body malformed or over 64 KB; or 404 `not available` while the OAuth server is off), `invalid_client`
+  (401: missing or unknown `client_id`, wrong secret), `unsupported_grant_type` (400; also a body
+  that is not a form, JSON for example, since no field of it is read),
+  `invalid_target` (400: a `resource` other than the server's own, or more than one; an app's
+  own exchange never sends it).
 - A code lives 2 minutes and works once; a failed exchange burns it (except a refusal while a
   data deletion request is open). Get a new one with `authorize()`.
 - Access tokens last 1 hour. Refresh with
@@ -568,6 +577,8 @@ user turns Status text or notifications back on.
   For an app with `offline: true` the popup also has Reset app (online only), which clears the
   app's code in this browser through its reset page and, over the app, opens it again once the
   popup is closed (`service-worker.md`).
+  For an app with an MCP server (`mcp-server.md`) it has an AI assistants section with the
+  server's address and a copy button.
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
   Settings > Apps. Uninstalling an app the user connected to whose manifest has `dataDeletion`
   also asks the app's server to delete the user's data (`data-deletion.md`). The app cannot read or change any of it.
@@ -579,7 +590,8 @@ Every request made with the app's token is logged for the user (Settings > Profi
 time, app name, action ("Transaction: added"), outcome (done, refused
 or failed) and the id of the thing changed where known. Refused requests are recorded too; reads
 are summarized per kind and day. No bodies, amounts or names. `set-app-launcher`, the token
-exchange, data deletion requests and their confirmations are not recorded. Notification sends and clears appear as "Notification: sent" and
+exchange, token introspection, data deletion requests and their confirmations are not recorded,
+nor are an assistant's calls to the app's own MCP server, which Econumo never sees. Notification sends and clears appear as "Notification: sent" and
 "Notification: removed", AI calls as "AI: asked" and "AI: decided", never with their content. Entries are kept 90 days. Design consequence: do not poll, and do not
 probe routes you are not allowed; users see it.
 
@@ -609,6 +621,7 @@ probe routes you are not allowed; users see it.
 | Connections (sign-ins) per user and app | 10; the least recently used is revoked |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default, operator may change or turn off) |
 | Data deletion request (Econumo to the app) | answer within 30 s; answer read up to 64 KB; no redirects; 15 attempts or 30 days |
+| Token introspection (`mcp-server.md`) | not limited with the right secret; 60 calls with failed credentials per minute per caller address; form body 64 KB |
 | Data deletion confirmation | 60 refused calls (400) per minute per caller address, successful confirmations not counted; form body 64 KB; the token lives while its attempt is in flight |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit the

@@ -20,7 +20,7 @@ self-contained `SKILL.md` with its references and assets.
 
 | Skill | Use it to |
 | --- | --- |
-| [`build-econumo-app`](skills/build-econumo-app/SKILL.md) | Build an Econumo embedded app (a web app that opens inside Econumo with the access the user allows) to the Econumo app standard, or check an existing app against it: manifest, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, a service worker and Econumo's reset of its cached code, saved data and opening offline, deleting the user's data when they uninstall the app, security, local testing. |
+| [`build-econumo-app`](skills/build-econumo-app/SKILL.md) | Build an Econumo embedded app (a web app that opens inside Econumo with the access the user allows) to the Econumo app standard, or check an existing app against it: manifest, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, a service worker and Econumo's reset of its cached code, saved data and opening offline, deleting the user's data when they uninstall the app, an MCP server for AI assistants, security, local testing. |
 | [`build-econumo-bridge`](skills/build-econumo-bridge/SKILL.md) | Build an Econumo import bridge (a small self-hosted service that speaks the SimpleFIN protocol so Econumo can pull transactions from a bank it does not support), or check an existing bridge: token claim, access URL, accounts endpoint, date ranges, pending holds, stable ids, errors, security, `ECONUMO_IMPORT_BRIDGES`, a dependency-free starter, local testing. |
 
 ## Source of truth
