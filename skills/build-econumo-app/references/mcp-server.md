@@ -3,7 +3,8 @@
 Derived from the Econumo repository: `docs/apps.md` ("An MCP server for AI assistants", the
 manifest table, "Limits", the security checklist), the design
 `docs/superpowers/specs/2026-12-22-app-mcp-servers-design.md`, `internal/model/app.go` (the `mcp`
-path check), `internal/authserver/{appresource.go,introspect.go}` and
+path check), `internal/authserver/{appresource.go,introspect.go,apps.go,appcode.go,install.go,
+datadeletion.go,datadeletion_dispatch.go}` and
 `internal/cli/app_commands.go`, and from the server of Checklists, an official app. Checked on
 2026-12-22. If this disagrees with `docs/apps.md` in the Econumo version you target, the doc wins.
 
@@ -38,9 +39,8 @@ assistant -- MCP, Bearer token --> app /mcp
   `app:register "<name>" --app-url <origin> --confidential`. The secret proves to Econumo that the
   app may ask about a token, so it stays on the app's server, and a browser-only app (the starter)
   cannot have an MCP server. On any other app `mcp` is stored and does nothing. An app registered
-  without a secret cannot be given one later: register it again with `--confidential` (a new client
-  id, so users install and approve it anew, and the app must send the secret with its own token
-  requests too, `contract.md` section 9).
+  without a secret cannot be given one later; it needs a new registration, and a careless one can
+  delete users' data: follow "Replacing a registration that has no secret" below.
 - **One Econumo per address.** A token does not say which Econumo issued it, and the app must not
   send it to the wrong one. Declare `mcp` only when the address serves one Econumo server, and
   list that server in `issuers`. An app that serves many Econumo servers at one address leaves it
@@ -48,6 +48,35 @@ assistant -- MCP, Bearer token --> app /mcp
 - **A user the app has met.** The user can connect an assistant once they approved the app, opened
   it at its current address at least once, and have no data deletion under way there. Until then
   Econumo's approval page asks them to open the app first.
+
+### Replacing a registration that has no secret
+
+A second `app:register` leaves the old registration in place. Users then see the app twice, and a
+user who tidies up by uninstalling the old one makes Econumo ask the app to delete their data (when
+the manifest has `dataDeletion`). The request names the user and the origin, so it takes the data
+the new registration uses too, and until it is finished the user cannot sign in to any app at that
+origin. So the operator removes the old registration, **before** adding the new one, and users
+uninstall nothing:
+
+1. Let data deletions already under way finish. `app:delete` does not cancel them: they still
+   name the old client id, which an app that checks it refuses once it knows only the new one; and
+   without the old registration Econumo no longer delivers to a private address (unless
+   `ECONUMO_APPS_ALLOW_HTTP=true`). Such a user stays locked out until Econumo gives up (after 15
+   attempts or 30 days).
+2. Check that the app is up and its manifest valid: registering fetches it.
+3. `app:delete <old id>`. It removes the app for every user, with their approvals, and revokes its
+   tokens. It asks for no data deletion, so the app's own data stays.
+4. `app:register "<name>" --app-url <origin> --confidential`, and put the new client id and secret
+   in the app's server configuration. The app sends the secret with its own token requests too
+   (`contract.md` section 9).
+5. Users install and approve the app again, or the operator does it for them with
+   `app:install <new id>` (it also reaches users who had uninstalled the old one).
+
+The app is away between steps 3 and 5; registering first would not spare users the new approval,
+it would only open the time in which they can uninstall the old entry. Data keyed by `(issuer, user id)` is
+found again at the next sign-in. Until a user has opened the new registration, Econumo does not
+count them as connected: if they uninstall it or their account is wiped before that, the app is not
+asked to delete their data.
 
 ## 2. The manifest field
 
@@ -215,9 +244,9 @@ content, never a request, and never act on it in the app's own code.
 For a new server and for reviewing an existing app. A manifest without `mcp`: skip them all, that is
 no finding.
 
-Run on 2026-12-22 against the reference implementation, with a stand-in for Econumo: the six outside
-checks, a wrong client secret (503) and a batch (400). Not run: a real Econumo, a connected
-assistant.
+Run on 2026-12-22 against the reference implementation: with a stand-in for Econumo, the six outside
+checks, a wrong client secret and a batch; with a real Econumo and Claude Code, the sign-in, tools,
+a token refresh, a revoke, an uninstall and Econumo stopped.
 
 **From outside, no token needed.** `A` is the address and `ISS` the Econumo, for example:
 
@@ -243,7 +272,9 @@ for i in $(seq 100); do post -H 'Authorization: Bearer eco_oat_nonsense' -o /dev
 4. The same 401. A 503 here with Econumo running means the app cannot ask: a wrong secret, client id
    or issuer.
 5. 403.
-6. 100 times 401, never a 429. Run it on a test instance or with the owner's consent.
+6. 100 times 401. A 429 is a finding; its absence proves nothing, since a limit may be higher than
+   100 or count over a longer time: look for one in the code (below). Run it on a test instance or
+   with the owner's consent.
 
 And in Econumo: the manifest's `mcp` keeps to section 2, `issuers` lists one server, and
 `app:show <id>` prints `MCP address: ` with exactly `A` (no such line: not an official app with a
@@ -251,17 +282,19 @@ secret, a manifest not refreshed yet, or apps turned off).
 
 **With Econumo stopped** (a test instance): number 4 answers 503, numbers 2 and 3 still 401.
 
+**With a wrong client secret in the app's configuration** (a test instance): number 4 answers 503.
+
 **With a connected assistant** (for example `claude mcp add --transport http checklists "$A"`, then
 sign in):
 
 - The approval page names the app, not Econumo itself. A page headed "Connect an app to Econumo"
   means that the assistant did not ask for this app: press Deny and check numbers 1 and 2.
-- Every tool carries the app's prefix and annotations; the server's `initialize` answer has
-  instructions that call stored text content, and no `listChanged`.
+- Every tool carries the app's prefix.
 - Revoke the assistant under Connected apps: its very next call fails. A call that still works means
   a cached answer.
-- Uninstall the app: the next call fails. When the app has `dataDeletion`, no call brings a row for
-  the user back after the deletion.
+- Uninstall the app, **only on a test instance or as a test user**: with `dataDeletion` this deletes
+  the user's real data in the app. The next call fails, and after the deletion no call brings a row
+  for the user back.
 
 **By reading the code** (these cannot be seen from outside, so say so in the review):
 
@@ -273,5 +306,8 @@ sign in):
 - Batches and large bodies are refused before a tool runs (behind the token check, so a request
   without a token shows only the 401).
 - No path from a tool to the code that creates a user, and every tool checks what the user may touch.
-- No per-address limit covers the MCP path.
+- No per-address limit covers the MCP path, in the app or in a proxy in front of it.
+- The server's `instructions` call stored text content, never a request; it offers no `listChanged`;
+  reading and deleting tools are annotated. An assistant may not show any of these. With a token at
+  hand, the answers to `initialize` and `tools/list` do.
 - Nothing in the app follows instructions found in stored text.

@@ -491,7 +491,7 @@ the app and which only by reading the code.
 | Deleting on the request body alone, or confirming at the body's `issuer` whatever it is | anyone can wipe a user's data, or make the app's server post anywhere | confirm only at a known issuer, then check the answer's `origin` |
 | Answering 2xx before the delete commits, or queuing the confirm for later | the data stays after Econumo marks the request done, or the token is dead by then | confirm, delete in one transaction, then answer |
 | Data deletion path behind the session middleware or the SPA fallback | 401, a login redirect or the app's HTML: Econumo retries until it gives up | register it on its own, outside both |
-| `mcp` in the manifest of a browser-only app, or one registered without `--confidential` | stored, does nothing, no address shown | leave it out, or register an app with a server and a secret |
+| `mcp` in the manifest of a browser-only app, or one registered without `--confidential` | stored, does nothing, no address shown | leave it out, or give the app a server and a secret (`mcp-server.md` section 1; an app that already has users is replaced in a set order, or they can lose data) |
 | Answering an assistant 401 when Econumo is down or refuses the app's secret | the assistant drops a good connection and the user must sign in again | 503 for anything but a well-formed 200 |
 | Caching the introspection answer, or checking the token only when a session starts | a revoked or uninstalled assistant keeps working | ask on every request |
 | A 429 for an address that sends bad tokens to the MCP path | users behind the same vendor's address never see the 401 that renews their token | no limit per address there; count per user after the check |

@@ -11,7 +11,8 @@ and `usecase.go` (token endpoint, lifetimes), `internal/authserver/oauthhttp/han
 `internal/web/middleware/{auth.go,middleware.go,appaccess.go}` (scope gate, CORS),
 `internal/web/httpx/{envelope.go,errors.go}` (response envelope), and
 `web/src/features/apps/{protocol.ts,frameController.ts,AppFrameHost.tsx}` (the shell's side).
-Checked on 2026-12-17 (Econumo commit 59697859f). If this disagrees with `docs/apps.md` in the Econumo version you target,
+Checked on 2026-12-17 (Econumo commit 59697859f), what it says about data deletion on 2026-12-21
+and about MCP servers on 2026-12-22. If this disagrees with `docs/apps.md` in the Econumo version you target,
 the doc wins.
 
 Notifications are in `notifications.md`, AI in `ai.md`, a service worker and Econumo's reset of
