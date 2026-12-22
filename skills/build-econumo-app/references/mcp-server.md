@@ -236,7 +236,8 @@ For a new server and for reviewing an existing app. A manifest without `mcp`: sk
 no finding.
 
 Run on 2026-12-22 against the reference implementation, an official app with a secret that sent
-no `resource` (sending it, and the way without a secret, follow `docs/apps.md` and were not run):
+no `resource`. The way without a secret (`token` and `resource`) was run the same day with a small
+app installed by address and Claude Code: connect, use a tool, uninstall. The reference run:
 with a stand-in for Econumo, the six outside
 checks, a wrong client secret and a batch; with a real Econumo and Claude Code, the sign-in, tools,
 a token refresh, a revoke, an uninstall and Econumo stopped.
