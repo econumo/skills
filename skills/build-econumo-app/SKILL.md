@@ -1,6 +1,6 @@
 ---
 name: build-econumo-app
-description: Builds Econumo embedded apps according to the Econumo app standard (manifest and permissions, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, AI, service worker and code reset, saved data and opening offline, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest or its permissions, make an existing web app (also one with a service worker) embeddable in or open inside Econumo, add Econumo sign-in, notifications, AI or launcher text to an app, make an app open offline inside Econumo, migrate an app from the old "access" manifest field, or review an app for conformance, even if they never say "embedded".
+description: Builds Econumo embedded apps according to the Econumo app standard (manifest and permissions, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, AI, service worker and code reset, saved data and opening offline, deleting the user's data on uninstall, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest or its permissions, make an existing web app (also one with a service worker) embeddable in or open inside Econumo, add Econumo sign-in, notifications, AI or launcher text to an app, make an app open offline inside Econumo, delete a user's data when they uninstall the app or delete their account, migrate an app from the old "access" manifest field, or review an app for conformance, even if they never say "embedded".
 ---
 
 # Build an Econumo embedded app
@@ -23,6 +23,7 @@ you target is the authority and wins over anything here.
 | `references/notifications.md` | the app sends notifications |
 | `references/ai.md` | the app uses AI (official apps only) |
 | `references/service-worker.md` | the app has a service worker, caches its code in the browser or opens offline; also before using `failed` |
+| `references/data-deletion.md` | the app keeps data about the user on a server (Econumo asks it to delete that data on uninstall and account deletion) |
 | `references/local-testing.md` | running the app against a real Econumo |
 | `assets/econumo-app.js`, `assets/econumo-app.d.ts` | Econumo's reference client, copied unchanged from `docs/apps/` in the Econumo repo; use it, do not rewrite the protocol |
 | `assets/econumo-reset.html` | Econumo's reset page, copied unchanged from `docs/apps/`; an app with a service worker (the starter is one) serves it, as is, at `/.well-known/econumo-reset.html` |
@@ -60,7 +61,9 @@ Write down, before any code:
   `notifications`, and the app must work without it.
 - **Where tokens live.** Browser-only (tokens in page memory, public client, simplest) or
   server-backed (the app's server exchanges and keeps tokens per `(issuer, user id)`, needed
-  for a client secret, background work, notifications while closed, or data of its own).
+  for a client secret, background work, notifications while closed, or data of its own). An app
+  that keeps data about the user on its server declares `dataDeletion` and deletes it when
+  Econumo asks (step 10).
 - **Instances served.** One Econumo origin (the usual case: pin it) or many (each issuer is a
   separate tenant from an allowlist).
 - **Offline or not.** The starter opens offline, read-only, with the list it last showed: a
@@ -118,7 +121,8 @@ Required: `version` (`1`), `name` (at most 60 characters), `permissions`, `page`
 `logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
 `issuers` (the Econumo origins a single-instance app works with, so other servers refuse it
 cleanly; a courtesy, not a defence), `offline` (`true` only for an app with a service worker, and
-what lets it save data in Econumo, step 9; not a permission). `permissions` is a list of `read`, `users`, `write`,
+what lets it save data in Econumo, step 9; not a permission), `dataDeletion` (the path Econumo
+posts to when the user's data must go, step 10; not a permission). `permissions` is a list of `read`, `users`, `write`,
 `import`, `notifications`, `ai`, each at most once, with at least `read` or `users`; the old `access` and
 `"notifications": true` fields no longer exist. All paths: start with one `/`, at most 200
 bytes, no `..`, no backslash, no control characters; a path the frame opens (`page`, `route`,
@@ -271,14 +275,37 @@ removes the frame and the user's unsaved work is lost.
   (sign-out, another user, uninstall, a permission or grant lost, the app turned off): never keep
   anything only there.
 
-### 10. Settings
+### 10. Delete the user's data when Econumo asks (server-backed apps that keep data)
+
+Read `references/data-deletion.md` in full. Skip this for a browser-only app: it keeps nothing
+on a server. Declare `"dataDeletion": "<path>"` (path rules of `logo`, no `?` or `#`; not a
+permission, no new approval). Econumo then posts `{econumo: 1, type: "delete-user-data", issuer,
+clientId, token}` there when a user who connected to the app (exchanged a code) uninstalls it or
+has their account wiped. The body names no user and proves nothing. In the same request:
+
+- Confirm at `POST {issuer}/oauth/app-data-deletion` (form `token`, `client_id`), and only at an
+  issuer the app already works with, compared exactly (a multi-tenant app: its issuer list, kept
+  apart from user rows, through a guard that refuses private addresses); no redirects, HTTPS,
+  a short timeout. 200 gives `{id, user_id, origin, reason, requested_at}`; 400
+  `{"error": "invalid_request"}` refuses; a 429 or 404 means answer non-2xx and wait for the retry.
+- Refuse unless `origin` equals the app's own origin exactly: that stops another app relaying a
+  genuine token it got from its own uninstall.
+- Delete everything for `(issuer, user_id)` in one transaction and answer 2xx only after the
+  commit, also when nothing was left. Econumo counts a 2xx only if the token was confirmed during
+  that attempt; it retries anything else with a new token, so the handler is idempotent.
+- Econumo gives the app no sign-in code for the user while a request is open, so all the app
+  holds at that moment predates the uninstall: no cut-off to compare.
+- Serve the path outside session auth and outside the SPA catch-all; never log the token or the
+  user id.
+
+### 11. Settings
 
 There is no settings surface. Econumo's own settings popup for the app (the gear in its header
 above the frame, and Settings > Apps) shows what the app may do with a switch for each
 optional permission, the notification switches, Open and Uninstall; the app cannot add to it. Put the app's own preferences in its page, for example
 behind a route such as `/app/preferences` reported with `route`, so Back works.
 
-### 11. Security requirements
+### 12. Security requirements
 
 - `frame-ancestors` lists the Econumo origin(s) you trust on every page; HTTPS in production.
 - Accept shell messages only from `window.parent`, the pinned origin and shaped
@@ -287,13 +314,16 @@ behind a route such as `/app/preferences` reported with `route`, so Back works.
 - A new verifier per `authorize`; verifier, code and tokens never in a URL, storage, cookie or
   log; tokens sent only to the issuer that issued them.
 - Render Econumo data as text (`textContent`), never as HTML.
+- Data deletion (if declared): confirm only at a known issuer (exact match; a multi-tenant app
+  through a private-address guard), no redirects, short timeout; delete only when the
+  confirmation's `origin` is the app's own; never log the token or the user id.
 - User-installed apps must be on a public https address (Econumo's SSRF guard refuses private
   ones) unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true`; an operator-registered app may
   always be private or on loopback.
 - Logo: PNG served as `image/png` (with the PNG signature) or SVG served as `image/svg+xml`, on
   the app's origin, at most 64 KB.
 
-### 12. Test against a real Econumo
+### 13. Test against a real Econumo
 
 Follow `references/local-testing.md`. Short version: Econumo needs `ECONUMO_APPS=true` (apps are
 off by default) and an `ECONUMO_URL` that is an `https://` origin with no path, or
@@ -369,6 +399,14 @@ the app and which only by reading the code.
       app.
 - [ ] `Content-Security-Policy: frame-ancestors <Econumo origin>`; HTTPS in production; logo type
       and size right.
+- [ ] Data deletion (server-backed app that keeps user data), per `data-deletion.md`:
+      `dataDeletion` in the manifest (no `?` or `#`); the handler reachable without a session
+      and not answered by the SPA fallback; the token confirmed at
+      `{issuer}/oauth/app-data-deletion` in the same request, only at an issuer the app already
+      works with (exact match, kept apart from user rows; private addresses refused for a
+      multi-tenant app), no redirects, short timeout; `origin` checked against the app's own
+      origin exactly; one transaction, 2xx only after the commit, also when nothing was left;
+      a repeated request harmless; no token, user id or body logged. Browser-only app: no field.
 - [ ] Econumo data rendered as text; no tokens or personal data in the app's own logs.
 - [ ] Tested in a real Econumo (`local-testing.md` section 5), or stated plainly that it was not.
 
@@ -411,4 +449,7 @@ the app and which only by reading the code.
 | `save(null)` on any failed request | a network error wipes the offline copy | only on a confirmed loss: 401 after a renewal, 403, a record gone |
 | A shorter string, without `null`, when a saved record is gone | a tab that is not the saving one is ignored, so the old record stays in the browser | `save(null)` first, then the new string |
 | Following `navigator.onLine` | the app calls an API that Econumo already knows is unreachable | `init.online` and the `online` message |
+| Deleting on the request body alone, or confirming at the body's `issuer` whatever it is | anyone can wipe a user's data, or make the app's server post anywhere | confirm only at a known issuer, then check the answer's `origin` |
+| Answering 2xx before the delete commits, or queuing the confirm for later | the data stays after Econumo marks the request done, or the token is dead by then | confirm, delete in one transaction, then answer |
+| Data deletion path behind the session middleware or the SPA fallback | 401, a login redirect or the app's HTML: Econumo retries until it gives up | register it on its own, outside both |
 | Econumo in a port-mapped container, app on the host's `localhost` | manifest fetch fails | native Econumo or host networking (`local-testing.md`) |

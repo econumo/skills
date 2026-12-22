@@ -15,7 +15,7 @@ Checked on 2026-12-17 (Econumo commit 59697859f). If this disagrees with `docs/a
 the doc wins.
 
 Notifications are in `notifications.md`, AI in `ai.md`, a service worker and Econumo's reset of
-the app's code in `service-worker.md`; the routes each permission reaches are in
+the app's code in `service-worker.md`, deleting the user's data on uninstall in `data-deletion.md`; the routes each permission reaches are in
 `allowed-routes.md`.
 
 ## Contents
@@ -126,6 +126,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
 | `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
 | `offline` | no | `true` or `false` (default `false`; `null` reads as absent, any other value makes the manifest invalid). `true` says the app keeps its code in the browser with a service worker and serves the reset page, so Econumo can clear that code (`service-worker.md`). It is also what lets the app save data and open offline (section 16). Not a permission: changing it needs no new approval. An app without a service worker leaves it out |
+| `dataDeletion` | no | a path on the app's origin where Econumo posts data deletion requests when a user who connected to the app uninstalls it or has their account wiped: the path rules of `logo` (it may lie under `/.well-known`) and no `?` or `#`. Not a permission: adding, changing or removing it needs no new approval. Only for an app that keeps user data on a server (`data-deletion.md`) |
 
 - `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
   install, approval and `issue-app-code` answer 400 with `messageCode`
@@ -142,7 +143,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 - The document is at most 64 KB. Unknown fields are ignored (forward compatible). Control and
   format characters (bidi overrides, zero-width characters) are removed from names and
   descriptions.
-- **Path rules** (for `page`, `logo`, and every path in a `route` message): starts
+- **Path rules** (for `page`, `logo`, `dataDeletion` (which also takes no `?` or `#`), and every path in a `route` message): starts
   with `/`, does not start with `//`, at most 200 bytes, no backslash, no control or format
   character and no line or paragraph separator, no `..` segment, also checked after
   percent-decoding the part before `?` or `#` once and twice. A query string is allowed.
@@ -161,7 +162,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
   `permissions` (a name added or removed, an optional one included) revokes the user's
   approval, its codes and every token issued under it at once; the user sees the approval
   screen the next time they open the app. A change of `page` keeps the approval but restarts
-  an open frame (section 4). A change of `offline` applies silently; switched off, it also
+  an open frame (section 4). A change of `dataDeletion` applies silently too (`data-deletion.md`). A change of `offline` applies silently; switched off, it also
   makes the app's saved data unusable (section 16).
 - **Reset page check**: whenever Econumo fetches a manifest that says `offline: true`, it also
   fetches `<origin>/.well-known/econumo-reset.html`. A definite miss (a status other than 200
@@ -562,7 +563,8 @@ user turns Status text or notifications back on.
   app's code in this browser through its reset page and, over the app, opens it again once the
   popup is closed (`service-worker.md`).
   Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
-  Settings > Apps. The app cannot read or change any of it.
+  Settings > Apps. Uninstalling an app the user connected to whose manifest has `dataDeletion`
+  also asks the app's server to delete the user's data (`data-deletion.md`). The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
 
 ## 13. What Econumo records
@@ -600,6 +602,7 @@ probe routes you are not allowed; users see it.
 | Installed apps | 50 per user |
 | Connections (sign-ins) per user and app | 10; the least recently used is revoked |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default, operator may change or turn off) |
+| Data deletion request (Econumo to the app) | answered within 30 s; at most 15 attempts, given up after 30 days at the latest |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit the
 API answers 429. The per-connection limit counts every request made with that connection's
