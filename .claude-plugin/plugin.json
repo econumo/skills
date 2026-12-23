@@ -1,6 +1,6 @@
 {
   "name": "econumo",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Skills for building on Econumo, the self-hosted personal finance app: build an embedded app to the Econumo app standard, build an import bridge that connects a bank over the SimpleFIN protocol, and check an existing app or bridge against the standard.",
   "author": {
     "name": "Econumo",
