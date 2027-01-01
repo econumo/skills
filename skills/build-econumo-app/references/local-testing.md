@@ -120,7 +120,7 @@ ECONUMO_APPS=true
 - Create a user: `./econumo user:create "Test User" user@example.test <password>` (CLI users get
   no trial). Sign in at `http://localhost:8181`; if Getting started shows, finish or leave it
   (in the run above onboarding was completed through the API first, so whether Getting started
-  hides the Apps group is untested). `http://localhost:8181/apps/<id>` opens the app directly.
+  hides the apps in the sidebar is untested). `http://localhost:8181/apps/<id>` opens the app directly.
 - AI (`ai.md`) needs an AI provider configured with `ECONUMO_AI_DSN` (see
   `docs/full.env.example`) and the user's own AI switch on. Without one, an app granted `ai`
   gets `init.ai.ask` and `init.ai.decisions` both false (`init.ai` is always an object) and
@@ -153,8 +153,8 @@ frame fails with a CORS error right after registering, wait a minute.
 
 1. Reload Econumo. An official app is opt-in, so a registered app is not in the sidebar yet:
    install it from Settings > Apps > Available apps (or run `./econumo app:install <id>` for
-   the users who exist now). The sidebar then has an Apps group with your app (its logo or
-   icon, its name).
+   the users who exist now). The sidebar then shows your app (its logo or icon,
+   its name) in the folder "Apps", or beside your other apps.
 2. Click it. Until approved it shows "Action required" in the sidebar. The first time, Econumo
    shows its approval screen ("Open an app in Econumo") instead of the frame: name, "Official",
    the description, then under "Access" one row per permission the manifest lists ("Read your
@@ -269,7 +269,7 @@ frame fails with a CORS error right after registering, wait a minute.
 | Symptom | Likely cause |
 |---|---|
 | `app:register` fails to fetch | app not running yet, manifest invalid (see `contract.md` field rules), or Econumo cannot reach the address (container networking) |
-| No Apps group in the sidebar | `ECONUMO_APPS` not on, `ECONUMO_URL` not a valid issuer, or the tab is not at exactly `ECONUMO_URL` |
+| No apps in the sidebar | `ECONUMO_APPS` not on, `ECONUMO_URL` not a valid issuer, or the tab is not at exactly `ECONUMO_URL` |
 | App listed under Settings > Apps > Available apps but not in the sidebar | official apps are opt-in: click Install there, or run `app:install <id>` |
 | Frame shows Econumo's error after 10 s | the page never sent `ready` (script error, `ready` before `load` without a later message), or `frame-ancestors` does not list the Econumo origin |
 | Frame shows Econumo's error after 20 s, before 10 s passed since the last load | the page reloads itself again and again before its first `ready`; the first `ready` is due 20 s after the frame was created, however often it reloads |

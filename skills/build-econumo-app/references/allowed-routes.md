@@ -3,9 +3,9 @@
 Derived from the Econumo repository: `internal/web/middleware/appaccess.go` (`AppAccessRoutes`,
 the one route table, and `AppLauncherPath`, `AppNotifySendPath`, `AppNotifyClearPath`,
 `AppAskAIPath`, `AppDecideAIPath`) and `docs/apps.md` ("Permissions", "What a token reaches").
-Generated on 2026-12-14. If this disagrees with `docs/apps.md` in the Econumo version you
-target, the doc wins; for request and response bodies, read that instance's OpenAPI document at
-`{issuer}/api/doc.json` (public, no token needed).
+Generated on 2026-12-14, `move-app` added on 2027-01-01. If this disagrees with `docs/apps.md`
+in the Econumo version you target, the doc wins; for request and response bodies, read that
+instance's OpenAPI document at `{issuer}/api/doc.json` (public, no token needed).
 
 ## Contents
 
@@ -205,10 +205,10 @@ user data and the connection list.
 
 ## Routes no app token may call
 
-215 routes, denied to every app token whatever its permissions. A call answers the frozen 401.
+216 routes, denied to every app token whatever its permissions. A call answers the frozen 401.
 
 - **account** (`/api/v1/account/...`): `POST create-account`, `POST update-account`, `POST delete-account`, `POST move-account`, `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access`, `POST create-folder`, `POST update-folder`, `POST hide-folder`, `POST show-folder`, `POST replace-folder`, `POST move-folder`
-- **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST set-app-permissions`, `POST issue-app-code`, `GET get-app-notification-list`
+- **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST move-app`, `POST set-app-notifications`, `POST set-app-permissions`, `POST issue-app-code`, `GET get-app-notification-list`
 - **audit** (`/api/v1/audit/...`): `GET get-audit-event-list`
 - **authserver** (`/api/v1/authserver/...`): `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app`
 - **budget** (`/api/v1/budget/...`): `POST create-budget`, `POST update-budget`, `POST delete-budget`, `POST clone-budget`, `POST archive-budget`, `POST unarchive-budget`, `POST reset-budget`, `POST create-folder`, `POST update-folder`, `POST delete-folder`, `POST move-folder`, `POST create-envelope`, `POST update-envelope`, `POST delete-envelope`, `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access`, `POST add-account`, `POST remove-account`, `POST change-element-currency`, `POST set-limit`, `POST move-element`
