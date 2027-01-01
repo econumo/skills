@@ -368,8 +368,8 @@ manifest); `ECONUMO_APPS_USER_INSTALL` controls whether users may also install a
 which needs a public https address unless the operator also set `ECONUMO_APPS_ALLOW_HTTP=true`
 (then `http://` and private, LAN or loopback addresses work too). An official app is opt-in:
 install it from Settings > Apps > Available apps (or install it for the existing users with
-`econumo app:install <id>`). Then open the app from the sidebar's Apps group, click Allow,
-and run the checks in that file.
+`econumo app:install <id>`). Then open the app from the sidebar (a new app lands in the group
+"Apps" after the account folders), click Allow, and run the checks in that file.
 
 ## Conformance checklist
 
