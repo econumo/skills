@@ -154,7 +154,7 @@ frame fails with a CORS error right after registering, wait a minute.
 1. Reload Econumo. An official app is opt-in, so a registered app is not in the sidebar yet:
    install it from Settings > Apps > Available apps (or run `./econumo app:install <id>` for
    the users who exist now). The sidebar then shows your app (its logo or icon,
-   its name) in the folder "Apps", or beside your other apps.
+   its name) in the group "Apps" after the account folders.
 2. Click it. Until approved it shows "Action required" in the sidebar. The first time, Econumo
    shows its approval screen ("Open an app in Econumo") instead of the frame: name, "Official",
    the description, then under "Access" one row per permission the manifest lists ("Read your
